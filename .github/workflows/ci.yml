@@ -41,6 +41,8 @@ jobs:
         run: pnpm typecheck
       - name: Модульные тесты
         run: pnpm test
+      - name: Типы Edge Functions (Deno)
+        run: pnpm functions:check
       - name: Сборка
         run: pnpm build
 
@@ -60,6 +62,9 @@ jobs:
 
       - name: Запуск локального Supabase
         run: pnpm exec supabase start -x studio,imgproxy,mailpit,logflare,vector,supavisor,storage-api
+
+      - name: Вызов runner из БД (адрес и ключ в Vault)
+        run: pnpm runner:configure --local
 
       - name: Тесты БД и RLS (pgTAP)
         run: pnpm exec supabase test db
