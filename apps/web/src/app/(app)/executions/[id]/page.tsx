@@ -1,0 +1,186 @@
+import { ChevronLeftIcon, CircleAlertIcon } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import {
+  EXECUTION_SOURCE_LABELS,
+  describeExecutionError,
+  isFinalStatus,
+  type AttemptDetails,
+  type ExecutionDetails,
+} from "@flowforge/contracts";
+import { PageSkeleton } from "@/components/app-shell/shell-skeleton";
+import { AutoRefresh } from "@/components/executions/auto-refresh";
+import { AttemptStatusBadge, ExecutionStatusBadge } from "@/components/executions/execution-status";
+import { JsonView } from "@/components/json-view";
+import { PageHeader } from "@/components/states/page-header";
+import { NodeIcon, nodeLabel } from "@/components/workflows/node-meta";
+import { requireSession } from "@/lib/auth/session";
+import { getExecution } from "@/lib/data/workflows";
+import { durationBetween, formatDateTime, formatDuration } from "@/lib/format";
+
+export const metadata: Metadata = { title: "Запуск" };
+
+/** /executions/[id] — состояние запуска, шаги, попытки и данные. */
+export default function ExecutionPage({ params }: PageProps<"/executions/[id]">) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <ExecutionContent params={params} />
+    </Suspense>
+  );
+}
+
+async function ExecutionContent({ params }: { params: Promise<{ id: string }> }) {
+  const [{ id }, session] = await Promise.all([params, requireSession()]);
+  const execution = await getExecution(id);
+  if (!execution) notFound();
+
+  const timezone = session.timezone ?? session.workspace.timezone;
+  const final = isFinalStatus(execution.status);
+  const duration = durationBetween(execution.startedAt ?? execution.createdAt, execution.finishedAt);
+  const failedAttempt = execution.attempts.findLast((a) => a.status === "failed");
+
+  return (
+    <>
+      <AutoRefresh active={!final} />
+      <Link
+        href={`/workflows/${execution.workflowId}`}
+        className="mb-4 inline-flex items-center gap-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <ChevronLeftIcon className="size-4" aria-hidden="true" />
+        {execution.workflowName}
+      </Link>
+      <PageHeader
+        title={`Запуск ${execution.id.slice(0, 8)}`}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2" aria-live="polite">
+            <ExecutionStatusBadge status={execution.status} />
+            <span>
+              {EXECUTION_SOURCE_LABELS[execution.source]}
+              {execution.versionNumber !== null ? ` · версия ${execution.versionNumber}` : ""}
+            </span>
+          </span>
+        }
+      />
+
+      <dl className="grid gap-3 sm:grid-cols-3">
+        <Fact label="Создан" value={formatDateTime(execution.createdAt, timezone, true)} />
+        <Fact
+          label="Окончание"
+          value={execution.finishedAt ? formatDateTime(execution.finishedAt, timezone, true) : "Ещё выполняется"}
+        />
+        <Fact label="Длительность" value={duration === null ? "—" : formatDuration(duration)} />
+      </dl>
+
+      {execution.status === "failed" ? (
+        <div role="alert" className="mt-6 flex gap-3 rounded-xl border border-danger/25 bg-danger/6 p-4">
+          <CircleAlertIcon className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden="true" />
+          <div className="min-w-0 text-sm">
+            <p className="font-medium text-danger">{describeExecutionError(execution.errorCode)}</p>
+            {failedAttempt?.errorMessage ? (
+              <p className="mt-1 text-foreground/80">
+                Шаг «{stepName(execution, failedAttempt)}»: {failedAttempt.errorMessage}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      <section aria-labelledby="steps-title" className="mt-8">
+        <h2 id="steps-title" className="mb-3 text-sm font-medium text-muted-foreground">
+          Шаги
+        </h2>
+        {execution.attempts.length > 0 ? (
+          <ol className="grid gap-3">
+            {execution.attempts.map((attempt) => (
+              <li key={attempt.id}>
+                <AttemptCard execution={execution} attempt={attempt} />
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+            Запуск в очереди. Первый шаг начнётся через несколько секунд.
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby="trigger-title" className="mt-8">
+        <h2 id="trigger-title" className="mb-3 text-sm font-medium text-muted-foreground">
+          Входные данные запуска
+        </h2>
+        {execution.trigger !== null ? (
+          <JsonView value={execution.trigger} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Не сохранены: истёк срок хранения или в пространстве включён режим «Только метаданные».
+          </p>
+        )}
+      </section>
+    </>
+  );
+}
+
+function stepName(execution: ExecutionDetails, attempt: AttemptDetails): string {
+  const node = execution.nodes.find((n) => n.id === attempt.nodeId);
+  return node?.name ?? nodeLabel(attempt.nodeType);
+}
+
+function AttemptCard({ execution, attempt }: { execution: ExecutionDetails; attempt: AttemptDetails }) {
+  const duration = durationBetween(attempt.startedAt, attempt.finishedAt);
+  const message = typeof attempt.note?.message === "string" ? attempt.note.message : null;
+  const hasData = attempt.input !== undefined && attempt.input !== null;
+
+  return (
+    <article className="animate-rise rounded-xl border bg-card p-4">
+      <header className="flex flex-wrap items-center gap-3">
+        <NodeIcon type={attempt.nodeType} />
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-sm font-medium">{stepName(execution, attempt)}</h3>
+          <p className="text-[13px] text-muted-foreground">
+            {nodeLabel(attempt.nodeType)}
+            {attempt.attemptNo > 1 ? ` · попытка ${attempt.attemptNo}` : ""}
+            {duration !== null ? ` · ${formatDuration(duration)}` : ""}
+          </p>
+        </div>
+        <AttemptStatusBadge status={attempt.status} />
+      </header>
+
+      {message ? <p className="mt-3 rounded-lg bg-muted/60 px-3 py-2 text-sm break-words">{message}</p> : null}
+      {attempt.errorMessage ? (
+        <p className="mt-3 rounded-lg border border-danger/20 bg-danger/6 px-3 py-2 text-sm text-danger">
+          {attempt.errorMessage}
+          {attempt.errorPath ? <span className="ml-1 font-mono text-xs opacity-80">({attempt.errorPath})</span> : null}
+        </p>
+      ) : null}
+
+      {hasData ? (
+        <details className="group mt-3">
+          <summary className="cursor-pointer text-[13px] text-muted-foreground transition-colors select-none hover:text-foreground">
+            Данные шага
+          </summary>
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-muted-foreground">Вход</p>
+              <JsonView value={attempt.input} />
+            </div>
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-muted-foreground">Результат</p>
+              <JsonView value={attempt.output ?? null} />
+            </div>
+          </div>
+        </details>
+      ) : null}
+    </article>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+      <dd className="mt-1.5 text-[15px] font-medium tabular-nums">{value}</dd>
+    </div>
+  );
+}
