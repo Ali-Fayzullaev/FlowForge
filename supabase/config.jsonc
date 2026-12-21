@@ -465,6 +465,13 @@
     // },
   },
 
+  // FlowForge: функции проверяют доступ сами. `api` — JWT пользователя через getClaims
+  // (работает и с асимметричными ключами), `runner` — внутренний ключ из Vault.
+  "functions": {
+    "api": { "verify_jwt": false },
+    "runner": { "verify_jwt": false }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 55327,

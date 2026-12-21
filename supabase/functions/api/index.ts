@@ -1,0 +1,161 @@
+// Edge Function `api`: пользовательские команды (ТЗ, раздел 10.1).
+//
+// JWT проверяется здесь через getClaims, а не шлюзом (verify_jwt = false):
+// так работают и асимметричные ключи подписи. Команды выполняют функции
+// PostgreSQL api_* от service_role, передавая ID пользователя из токена;
+// каждая функция сама проверяет его роль в пространстве.
+
+import {
+  emptyGraph,
+  idempotencyKeySchema,
+  jsonObjectSchema,
+  MAX_PAYLOAD_BYTES,
+  jsonByteLength,
+} from "@flowforge/contracts";
+import { validateGraph } from "@flowforge/engine";
+import { z } from "zod";
+import {
+  CORS_HEADERS,
+  HttpError,
+  asJson,
+  bearerToken,
+  errorResponse,
+  fromDbError,
+  json,
+  readJson,
+} from "../_shared/http.ts";
+import { adminClient, userClient, type Db } from "../_shared/supabase.ts";
+
+type Ctx = { req: Request; userId: string; token: string; admin: Db };
+type Handler = (ctx: Ctx, params: Record<string, string>) => Promise<Response>;
+
+const uuid = z.uuid({ error: "Некорректный ID." });
+
+const createSchema = z.object({
+  workspaceId: uuid,
+  name: z.string().trim().min(1, "Введите название.").max(80, "Название — до 80 символов."),
+  graph: z.unknown().optional(),
+});
+const publishSchema = z.object({ expectedRevision: z.number().int().positive() });
+const stateSchema = z.object({ action: z.enum(["activate", "deactivate", "archive", "restore"]) });
+const runSchema = z.object({ input: jsonObjectSchema });
+
+function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    throw new HttpError("VALIDATION_FAILED", issue?.message, [
+      { code: "VALIDATION_FAILED", path: issue?.path.join("."), message: issue?.message },
+    ]);
+  }
+  return result.data;
+}
+
+function invalidGraph(issues: ReturnType<typeof validateGraph>["issues"]): HttpError {
+  return new HttpError("INVALID_GRAPH", issues[0]?.message ?? "Схема содержит ошибки.", issues);
+}
+
+const createWorkflow: Handler = async ({ req, userId, admin }) => {
+  const body = parse(createSchema, await readJson(req));
+  const checked = validateGraph(body.graph ?? emptyGraph(), "draft");
+  if (!checked.ok) throw invalidGraph(checked.issues);
+
+  const { data, error } = await admin.rpc("api_create_workflow", {
+    p_actor_id: userId,
+    p_workspace_id: body.workspaceId,
+    p_name: body.name,
+    p_graph: asJson(checked.graph),
+  });
+  if (error) throw fromDbError(error);
+  return json(data, 201);
+};
+
+const publishWorkflow: Handler = async ({ req, userId, token, admin }, { id }) => {
+  const workflowId = parse(uuid, id);
+  const body = parse(publishSchema, await readJson(req));
+
+  // Черновик читается от имени пользователя: RLS скрывает чужие процессы.
+  const { data: wf, error: readError } = await userClient(token)
+    .from("workflows")
+    .select("draft_graph, revision")
+    .eq("id", workflowId)
+    .maybeSingle();
+  if (readError) throw fromDbError(readError);
+  if (!wf) throw new HttpError("NOT_FOUND");
+
+  // Проверяется именно та ревизия, которую функция БД запишет под блокировкой.
+  if (wf.revision === body.expectedRevision) {
+    const checked = validateGraph(wf.draft_graph, "publish");
+    if (!checked.ok) throw invalidGraph(checked.issues);
+  }
+
+  const { data, error } = await admin.rpc("api_publish_workflow", {
+    p_actor_id: userId,
+    p_workflow_id: workflowId,
+    p_expected_revision: body.expectedRevision,
+  });
+  if (error) throw fromDbError(error);
+  return json(data);
+};
+
+const setWorkflowState: Handler = async ({ req, userId, admin }, { id }) => {
+  const workflowId = parse(uuid, id);
+  const body = parse(stateSchema, await readJson(req));
+  const { data, error } = await admin.rpc("api_set_workflow_state", {
+    p_actor_id: userId,
+    p_workflow_id: workflowId,
+    p_action: body.action,
+  });
+  if (error) throw fromDbError(error);
+  return json(data);
+};
+
+const runWorkflow: Handler = async ({ req, userId, admin }, { id }) => {
+  const workflowId = parse(uuid, id);
+  const key = parse(idempotencyKeySchema, req.headers.get("idempotency-key") ?? "");
+  const body = parse(runSchema, await readJson(req));
+  if (jsonByteLength(body.input) > MAX_PAYLOAD_BYTES) throw new HttpError("PAYLOAD_TOO_LARGE");
+
+  const { data, error } = await admin.rpc("api_start_execution", {
+    p_actor_id: userId,
+    p_workflow_id: workflowId,
+    p_input: asJson(body.input),
+    p_idempotency_key: key,
+  });
+  if (error) throw fromDbError(error);
+  return json(data, 202);
+};
+
+const routes: { method: string; pattern: URLPattern; handler: Handler }[] = [
+  { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows" }), handler: createWorkflow },
+  { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/publish" }), handler: publishWorkflow },
+  { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/state" }), handler: setWorkflowState },
+  { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/run" }), handler: runWorkflow },
+];
+
+Deno.serve(async (req) => {
+  const requestId = crypto.randomUUID();
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
+
+  try {
+    const match = routes.map((r) => ({ route: r, result: r.pattern.exec(req.url) })).find((m) => m.result !== null);
+    if (!match) throw new HttpError("NOT_FOUND", "Маршрут не найден.");
+    if (match.route.method !== req.method) throw new HttpError("VALIDATION_FAILED", "Метод не поддерживается.");
+
+    const token = bearerToken(req);
+    if (!token) throw new HttpError("UNAUTHENTICATED");
+    const admin = adminClient();
+    const { data: claims, error: authError } = await admin.auth.getClaims(token);
+    const userId = claims?.claims.sub;
+    if (authError || !userId || claims.claims.role !== "authenticated") throw new HttpError("UNAUTHENTICATED");
+
+    const params = Object.fromEntries(
+      Object.entries(match.result?.pathname.groups ?? {}).filter((e): e is [string, string] => e[1] !== undefined),
+    );
+    return await match.route.handler({ req, userId, token, admin }, params);
+  } catch (error) {
+    if (error instanceof HttpError) return errorResponse(error, requestId);
+    console.error(JSON.stringify({ requestId, error: error instanceof Error ? error.message : String(error) }));
+    return errorResponse(new HttpError("INTERNAL"), requestId);
+  }
+});
