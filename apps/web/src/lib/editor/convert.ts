@@ -1,5 +1,11 @@
 import type { Edge, Node } from "@xyflow/react";
-import { GRAPH_SCHEMA_VERSION, type GraphEdge, type GraphNode, type NodeType, type WorkflowGraph } from "@flowforge/contracts";
+import {
+  GRAPH_SCHEMA_VERSION,
+  type GraphEdge,
+  type GraphNode,
+  type NodeType,
+  type WorkflowGraph,
+} from "@flowforge/contracts";
 
 /** Данные блока на холсте — те же поля, что в схеме процесса. */
 export type FlowNodeData = {
@@ -11,7 +17,7 @@ export type FlowNodeData = {
 
 export type FlowNode = Node<FlowNodeData, "flow">;
 /** Связь холста: sourceHandle — имя выхода блока (port). */
-export type FlowEdge = Edge<Record<string, never>, "flow">;
+export type FlowEdge = Edge<Record<string, never>, "smoothstep">;
 
 export function toFlowNode(node: GraphNode, selected = false): FlowNode {
   return {
@@ -31,7 +37,7 @@ export function toFlowNode(node: GraphNode, selected = false): FlowNode {
 export function toFlowEdge(edge: GraphEdge, selected = false): FlowEdge {
   return {
     id: edge.id,
-    type: "flow",
+    type: "smoothstep",
     source: edge.from,
     sourceHandle: edge.port,
     target: edge.to,

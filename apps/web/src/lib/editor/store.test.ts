@@ -52,7 +52,11 @@ describe("редактор: добавление и история", () => {
   it("перетаскивание — один шаг истории, сохранение после отпускания", () => {
     const store = setup();
     const move = (x: number, dragging: boolean) =>
-      store.getState().applyNodeChanges(new NodeChangeset<FlowNode>([{ id: "log", type: "position", position: { x, y: 0 }, dragging }]));
+      store
+        .getState()
+        .applyNodeChanges(
+          new NodeChangeset<FlowNode>([{ id: "log", type: "position", position: { x, y: 0 }, dragging }]),
+        );
     move(10, true);
     move(20, true);
     expect(store.getState().version).toBe(0);
@@ -84,12 +88,16 @@ describe("редактор: связи", () => {
     expect(s.canConnect({ source: "log", target: "log", sourceHandle: "next", targetHandle: null })).toBe(false);
     expect(s.canConnect({ source: "log", target: "start", sourceHandle: "next", targetHandle: null })).toBe(false);
     s.addNode("log", { x: 0, y: 0 });
-    expect(store.getState().canConnect({ source: "log_2", target: "log", sourceHandle: "next", targetHandle: null })).toBe(false);
+    expect(
+      store.getState().canConnect({ source: "log_2", target: "log", sourceHandle: "next", targetHandle: null }),
+    ).toBe(false);
     store.getState().connect({ source: "log", target: "log_2", sourceHandle: "next", targetHandle: null });
     store.getState().addNode("log", { x: 0, y: 0 });
     store.getState().connect({ source: "log_2", target: "log_3", sourceHandle: "next", targetHandle: null });
     // log_3 → log ведёт к циклу и к занятому входу; log_3 → log_2 — цикл.
-    expect(store.getState().canConnect({ source: "log_3", target: "log_2", sourceHandle: "next", targetHandle: null })).toBe(false);
+    expect(
+      store.getState().canConnect({ source: "log_3", target: "log_2", sourceHandle: "next", targetHandle: null }),
+    ).toBe(false);
   });
 
   it("новая связь из того же выхода заменяет старую", () => {
@@ -113,7 +121,12 @@ describe("редактор: выделенные блоки", () => {
     );
     store.getState().duplicateSelection();
     expect(ids(store)).toEqual(["start", "log", "log_2"]);
-    expect(store.getState().nodes.filter((n) => n.selected).map((n) => n.id)).toEqual(["log_2"]);
+    expect(
+      store
+        .getState()
+        .nodes.filter((n) => n.selected)
+        .map((n) => n.id),
+    ).toEqual(["log_2"]);
   });
 
   it("удаляет выделенный блок вместе с его связями", () => {

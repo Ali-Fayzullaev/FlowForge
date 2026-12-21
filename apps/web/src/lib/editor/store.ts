@@ -1,7 +1,14 @@
 import type { Connection, EdgeChangeset, NodeChangeset } from "@xyflow/react";
 import { createStore } from "zustand/vanilla";
-import { isTriggerType, type GraphEdge, type GraphNode, type NodeType, type WorkflowGraph } from "@flowforge/contracts";
-import { duplicateNodes, freeEdgeId, freeNodeId } from "@flowforge/engine";
+import {
+  isTriggerType,
+  type GraphEdge,
+  type GraphIssue,
+  type GraphNode,
+  type NodeType,
+  type WorkflowGraph,
+} from "@flowforge/contracts";
+import { duplicateNodes, freeEdgeId, freeNodeId, validateGraph } from "@flowforge/engine";
 import { getNodeDescriptor } from "@flowforge/node-catalog";
 import { flowToGraph, toFlowEdge, toFlowNode, type FlowEdge, type FlowNode } from "./convert";
 
@@ -28,6 +35,8 @@ export type EditorState = {
   saveState: SaveState;
   saveError: string | null;
   dragging: boolean;
+  /** Замечания проверки в режиме публикации; пересчитываются после каждой правки. */
+  issues: GraphIssue[];
   lastHistoryKey: string | null;
   lastHistoryAt: number;
 };
@@ -50,10 +59,16 @@ export type EditorActions = {
   markSaving(version: number): void;
   markSaved(version: number, revision: number): void;
   markSaveFailed(message: string, conflict: boolean): void;
+  /** Замечания с сервера (например, при публикации) показываются до следующей правки. */
+  setIssues(issues: GraphIssue[]): void;
   resetFrom(graph: WorkflowGraph, revision: number, name: string): void;
 };
 
 export type EditorStore = ReturnType<typeof createEditorStore>;
+
+function check(nodes: readonly FlowNode[], edges: readonly FlowEdge[]): GraphIssue[] {
+  return validateGraph(flowToGraph(nodes, edges), "publish").issues;
+}
 
 function snapshot(nodes: readonly FlowNode[], edges: readonly FlowEdge[]): Snapshot {
   const graph = flowToGraph(nodes, edges);
@@ -88,13 +103,20 @@ export function createEditorStore(init: { workflowId: string; name: string; grap
       });
     };
 
-    const touch = () => set((s) => ({ version: s.version + 1, saveState: s.saveState === "conflict" ? "conflict" : "dirty" }));
+    const touch = () =>
+      set((s) => ({
+        version: s.version + 1,
+        saveState: s.saveState === "conflict" ? "conflict" : "dirty",
+        issues: check(s.nodes, s.edges),
+      }));
+    const nodes = init.graph.nodes.map((n) => toFlowNode(n));
+    const edges = init.graph.edges.map((e) => toFlowEdge(e));
 
     return {
       workflowId: init.workflowId,
       name: init.name,
-      nodes: init.graph.nodes.map((n) => toFlowNode(n)),
-      edges: init.graph.edges.map((e) => toFlowEdge(e)),
+      nodes,
+      edges,
       past: [],
       future: [],
       version: 0,
@@ -103,6 +125,7 @@ export function createEditorStore(init: { workflowId: string; name: string; grap
       saveState: "saved",
       saveError: null,
       dragging: false,
+      issues: check(nodes, edges),
       lastHistoryKey: null,
       lastHistoryAt: 0,
 
@@ -137,7 +160,9 @@ export function createEditorStore(init: { workflowId: string; name: string; grap
         const targetNode = nodes.find((n) => n.id === target);
         if (!targetNode || isTriggerType(targetNode.data.type)) return false;
         // У блока один вход (ТЗ 4.2): занятый вход не принимает вторую связь.
-        if (edges.some((e) => e.target === target && !(e.source === source && e.sourceHandle === connection.sourceHandle))) {
+        if (
+          edges.some((e) => e.target === target && !(e.source === source && e.sourceHandle === connection.sourceHandle))
+        ) {
           return false;
         }
         // Цикл: цель уже ведёт к источнику.
@@ -160,8 +185,15 @@ export function createEditorStore(init: { workflowId: string; name: string; grap
         const port = connection.sourceHandle ?? "next";
         checkpoint();
         // Из одного выхода — одна связь: новая заменяет прежнюю.
-        const kept = get().edges.filter((e) => !(e.source === connection.source && (e.sourceHandle ?? "next") === port));
-        const id = freeEdgeId(connection.source, port, connection.target, kept.map((e) => e.id));
+        const kept = get().edges.filter(
+          (e) => !(e.source === connection.source && (e.sourceHandle ?? "next") === port),
+        );
+        const id = freeEdgeId(
+          connection.source,
+          port,
+          connection.target,
+          kept.map((e) => e.id),
+        );
         set({ edges: [...kept, toFlowEdge({ id, from: connection.source, port, to: connection.target })] });
         touch();
       },
@@ -171,7 +203,10 @@ export function createEditorStore(init: { workflowId: string; name: string; grap
         if (!descriptor) return null;
         checkpoint();
         const { nodes } = get();
-        const id = freeNodeId(type, nodes.map((n) => n.id));
+        const id = freeNodeId(
+          type,
+          nodes.map((n) => n.id),
+        );
         const node = toFlowNode(
           {
             id,
@@ -298,11 +333,18 @@ export function createEditorStore(init: { workflowId: string; name: string; grap
         set({ saveState: conflict ? "conflict" : "error", saveError: message });
       },
 
+      setIssues(issues) {
+        set({ issues });
+      },
+
       resetFrom(graph, revision, name) {
+        const nodes = graph.nodes.map((n) => toFlowNode(n));
+        const edges = graph.edges.map((e) => toFlowEdge(e));
         set((s) => ({
           name,
-          nodes: graph.nodes.map((n) => toFlowNode(n)),
-          edges: graph.edges.map((e) => toFlowEdge(e)),
+          nodes,
+          edges,
+          issues: check(nodes, edges),
           past: [],
           future: [],
           revision,
