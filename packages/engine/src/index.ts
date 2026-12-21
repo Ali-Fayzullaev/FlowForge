@@ -21,3 +21,12 @@ export {
   type StepResult,
 } from "./execute.ts";
 export { manualLogExample } from "./examples.ts";
+export {
+  duplicateNodes,
+  exportGraph,
+  freeEdgeId,
+  freeNodeId,
+  parseImportedGraph,
+  type DuplicateResult,
+  type ImportResult,
+} from "./graph-ops.ts";
