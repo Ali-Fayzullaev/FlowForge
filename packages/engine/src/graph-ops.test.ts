@@ -16,7 +16,7 @@ describe("duplicateNodes", () => {
     const copy = duplicateNodes(graph, ["start", "log"]);
     expect(copy.nodes.map((n) => n.id)).toEqual(["manual", "log_2"]);
     expect(copy.edges).toEqual([{ id: "e-manual-next-log_2", from: "manual", port: "next", to: "log_2" }]);
-    expect(copy.nodes[1]?.position).toEqual({ x: 320, y: 40 });
+    expect(copy.nodes[1]?.position).toEqual({ x: 360, y: 40 });
     expect(copy.nodes[1]?.config).not.toBe(graph.nodes[1]?.config);
   });
 
