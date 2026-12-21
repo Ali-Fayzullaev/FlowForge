@@ -9,6 +9,7 @@ import { execSync } from "node:child_process";
 import { copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ROOT } from "./lib/env.mjs";
+import { configureRunner } from "./lib/runner.mjs";
 
 const writeEnv = process.argv.includes("--write-env");
 const run = (cmd, opts = {}) => execSync(cmd, { cwd: ROOT, encoding: "utf8", ...opts });
@@ -68,6 +69,14 @@ async function main() {
   ).trim();
   for (const ext of ["pgmq", "pg_cron", "pg_net", "supabase_vault"]) {
     console.log(`  ${extensions.includes(ext) ? "✔" : "✖"} расширение ${ext}`);
+  }
+
+  step("Настраиваем вызов runner из БД");
+  try {
+    const { url } = await configureRunner({ apiUrl, secretKey: secret });
+    console.log(`  ✔ адрес и ключ runner записаны в Vault (${url})`);
+  } catch (error) {
+    console.log(`  ✖ runner не настроен: ${error.message}`);
   }
 
   step("Переменные окружения");
