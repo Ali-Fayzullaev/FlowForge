@@ -7,7 +7,7 @@ select plan(33);
 
 -- ---------------------------------------------------------------- структура
 select has_schema('private');
-select tables_are('public', array['profiles', 'workspaces', 'workspace_members']);
+select tables_are('public', array['profiles', 'workspaces', 'workspace_members', 'workflows', 'workflow_versions', 'executions', 'step_attempts']);
 
 select is(
   (select count(*)::int from pg_tables

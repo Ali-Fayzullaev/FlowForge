@@ -14,14 +14,16 @@
     "test": "pnpm -r test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm functions:check",
     "setup:local": "node scripts/setup-local.mjs",
     "owner:init": "node scripts/owner-init.mjs",
     "owner:reset-password": "node scripts/owner-reset-password.mjs",
+    "runner:configure": "node scripts/runner-configure.mjs",
     "stop:local": "supabase stop",
     "db:test": "supabase test db",
     "db:types": "node scripts/gen-types.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "functions:check": "node scripts/check-functions.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Supabase Auth в конфигурации использует 127.0.0.1, разрешаем HMR с этого адреса.
   allowedDevOrigins: ["127.0.0.1"],
-  transpilePackages: ["@flowforge/contracts"],
+  transpilePackages: ["@flowforge/contracts", "@flowforge/node-catalog", "@flowforge/engine"],
   turbopack: {
     root: monorepoRoot,
     rules: {

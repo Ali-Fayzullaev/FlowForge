@@ -1,4 +1,4 @@
-import { isAppErrorCode, type AppErrorCode } from "@flowforge/contracts";
+import { APP_ERROR_MESSAGES, isAppErrorCode, type AppErrorCode } from "@flowforge/contracts";
 import type { z } from "zod";
 
 /** Результат Server Action для форм. */
@@ -15,16 +15,7 @@ export type FormState = {
 
 export const initialFormState: FormState = { status: "idle" };
 
-const DEFAULT_MESSAGES: Record<AppErrorCode, string> = {
-  UNAUTHENTICATED: "Сессия истекла. Войдите снова.",
-  FORBIDDEN: "Недостаточно прав для этого действия.",
-  NOT_FOUND: "Объект не найден или недоступен.",
-  VALIDATION_FAILED: "Проверьте введённые данные.",
-  CONFLICT: "Данные изменились в другой вкладке. Обновите страницу.",
-  INSTALLATION_ALREADY_OWNED: "У установки уже есть владелец.",
-  RATE_LIMITED: "Слишком много запросов. Повторите через минуту.",
-  INTERNAL: "Что-то пошло не так. Повторите попытку.",
-};
+const DEFAULT_MESSAGES = APP_ERROR_MESSAGES;
 
 type DbError = { message: string; details?: string | null; code?: string };
 

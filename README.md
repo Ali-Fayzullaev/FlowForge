@@ -4,11 +4,17 @@
 
 Платформа визуальной автоматизации бизнес-процессов на **Next.js, TypeScript и Supabase**. Процесс собирается из блоков, запускается в фоне, а журнал показывает, какие данные прошли через каждый шаг.
 
-> **Статус:** готов этап 1 из 8 — основа, авторизация, изоляция данных и кабинет. Ход работы — в [PROGRESS.md](./PROGRESS.md).
+> **Статус:** готовы этапы 1–3 из 8 — основа и авторизация, сквозной запуск через очередь и исполнитель в Edge Functions, визуальный редактор с автосохранением, версиями и импортом. Ход работы — в [PROGRESS.md](./PROGRESS.md).
 
-| Вход                                  | Кабинет, тёмная тема                              | Настройки                                     |
-| ------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
-| ![Вход](./docs/screenshots/login.png) | ![Кабинет](./docs/screenshots/dashboard-dark.png) | ![Настройки](./docs/screenshots/settings.png) |
+![Редактор процесса](./docs/screenshots/editor.png)
+
+| Редактор, тёмная тема                           | Список процессов                                  |
+| ----------------------------------------------- | ------------------------------------------------- |
+| ![Редактор](./docs/screenshots/editor-dark.png) | ![Процессы](./docs/screenshots/workflows.png)     |
+| **Запуск: шаги, журнал и данные**               | **Обзор процесса на узком экране**                |
+| ![Запуск](./docs/screenshots/execution.png)     | ![Процесс](./docs/screenshots/workflow.png)       |
+| **Вход**                                        | **Кабинет, тёмная тема**                          |
+| ![Вход](./docs/screenshots/login.png)           | ![Кабинет](./docs/screenshots/dashboard-dark.png) |
 
 ## Что можно будет собрать
 
@@ -44,8 +50,10 @@ pnpm dev              # http://localhost:3300
 | `pnpm setup:local`          | Запускает Supabase, применяет миграции, проверяет Auth, Data API и расширения |
 | `pnpm owner:init`           | Создаёт владельца установки; повтор безопасен                                 |
 | `pnpm owner:reset-password` | Локально задаёт новый пароль учётной записи                                   |
+| `pnpm runner:configure`     | Записывает адрес runner и новый внутренний ключ в Vault (`--local` для стека) |
 | `pnpm dev`                  | Next.js на порту 3300                                                         |
-| `pnpm check`                | Формат, ESLint, строгие типы и модульные тесты                                |
+| `pnpm check`                | Формат, ESLint, строгие типы, модульные тесты и `deno check` функций          |
+| `pnpm functions:check`      | Проверка типов Edge Functions в Deno                                          |
 | `pnpm db:test`              | pgTAP-тесты миграций и RLS                                                    |
 | `pnpm test:e2e`             | Браузерные сценарии Playwright (только локальный Supabase)                    |
 | `pnpm db:types`             | Типы TypeScript из схемы БД                                                   |
@@ -58,34 +66,43 @@ pnpm dev              # http://localhost:3300
 
 ```mermaid
 flowchart TD
-    UI[Next.js 16 · React · shadcn/ui] -->|сессия| AUTH[Supabase Auth]
-    UI -->|чтение с RLS| DATA[Data API]
-    UI -->|команды| RPC[Функции PostgreSQL]
-    DATA --> DB[(PostgreSQL)]
-    RPC --> DB
+    UI[Next.js 16 · Server Actions] -->|чтение с RLS| DATA[Data API]
+    UI -->|команды с JWT| API[Edge Function api]
+    API -->|проверка схемы движком| ENGINE[packages/engine]
+    API -->|api_* от service_role| DB[(PostgreSQL)]
+    DB -->|pgmq workflow_steps| Q[Очередь шагов]
+    DB -->|pg_net после фиксации,<br/>Cron каждые 5 с| RUNNER[Edge Function runner]
+    RUNNER -->|claim / finish с арендой| DB
+    RUNNER --> ENGINE
+    DATA --> DB
 ```
 
-- **Изменения данных — только через функции БД.** Клиент читает таблицы через RLS, а каждая команда проверяет сессию, членство и роль на сервере.
-- **Служебные данные** хранятся в схеме `private`, она не опубликована в Data API.
-- **Общие контракты** (`packages/contracts`) — Zod-схемы и типы БД для браузера, сервера и будущих Edge Functions.
+- **Изменения данных — только через функции БД.** Клиент читает таблицы через RLS. Команды идут через Edge Function `api`: она проверяет JWT и схему общим движком, а функция PostgreSQL под блокировкой проверяет роль пользователя и ревизию.
+- **Запуск переживает закрытую вкладку.** Запуск, его рабочее состояние и сообщение в очереди создаются одной транзакцией. Runner забирает шаги партиями, фиксирует начало попытки до выполнения и завершает шаг по маркеру аренды. Опоздавший обработчик не может перезаписать результат.
+- **Один движок для браузера и сервера.** `packages/engine` и `packages/node-catalog` подключаются в Next.js и в Deno без сборки — через карту импортов `deno.json`.
+- **Служебные данные** — рабочее состояние, промежуточные результаты, ключи идемпотентности — хранятся в схеме `private`, она не опубликована в Data API. Ключ вызова runner лежит в Vault.
 
-Решения и их причины описаны в [docs/decisions.md](./docs/decisions.md). Следующие этапы добавят Edge Functions, Queues, Cron, Vault и Realtime по [архитектуре из ТЗ](./FlowForge-TZ.md#architecture).
+Решения и их причины описаны в [docs/decisions.md](./docs/decisions.md).
 
 ```text
-apps/web/              Next.js: страницы, компоненты, Server Actions
-packages/contracts/    Zod-схемы команд, коды ошибок, типы БД
-supabase/migrations/   DDL, RLS и функции команд
-supabase/tests/        pgTAP-тесты БД и политик доступа
-tests/e2e/             Playwright
-scripts/               setup:local, owner:init, генерация типов
-docs/                  Архитектурные решения
+apps/web/                 Next.js: страницы, компоненты, Server Actions
+packages/contracts/       Zod-схемы графа и команд, коды ошибок, типы БД
+packages/node-catalog/    Описания блоков: порты, настройки, примеры
+packages/engine/          Выражения, проверка схемы, выполнение блоков
+supabase/functions/       Edge Functions api и runner (Deno)
+supabase/migrations/      DDL, RLS, очередь, Cron и функции команд
+supabase/tests/           pgTAP-тесты БД и политик доступа
+tests/e2e/                Playwright
+scripts/                  setup:local, owner:init, runner:configure, генерация типов
+docs/                     Архитектурные решения и скриншоты
 ```
 
 ## Качество
 
-- 33 pgTAP-теста: изоляция пространств, запрет прямых изменений, роли, единственный владелец.
-- 40 модульных тестов Vitest и 4 браузерных сценария Playwright.
-- GitHub Actions на каждый push: формат, линтер, типы, тесты, сборка, миграции с чистой схемы, pgTAP и E2E.
+- 87 pgTAP-тестов: изоляция пространств, роли, неизменяемые версии, идемпотентность, лимит запусков, аренда шагов, устаревшие сообщения очереди, восстановление после потери обработчика и конфликт ревизий черновика.
+- 110 модульных тестов Vitest: выражения, проверка схемы, блоки, контракты, хранилище редактора (история, связи, дублирование), импорт и экспорт.
+- 14 браузерных сценариев Playwright: сборка схемы в редакторе и сохранение после обновления (A03), отказ публикации с переходом к блоку (A04), конфликт двух вкладок (A05), запуск, который завершается после закрытия вкладки.
+- GitHub Actions на каждый push: формат, линтер, типы, `deno check` функций, тесты, сборка, миграции с чистой схемы, pgTAP и E2E с настоящими Edge Functions.
 
 ## Документация
 
