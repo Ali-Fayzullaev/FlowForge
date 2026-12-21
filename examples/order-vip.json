@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "name": "Магазин · Обычные и VIP-заказы",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "manual",
+      "version": 1,
+      "position": {
+        "x": 0,
+        "y": 160
+      },
+      "config": {
+        "sample": {
+          "id": "O-42",
+          "amount": 120000,
+          "city": "Алматы"
+        }
+      }
+    },
+    {
+      "id": "prepare",
+      "type": "transform",
+      "version": 1,
+      "position": {
+        "x": 320,
+        "y": 160
+      },
+      "config": {
+        "fields": {
+          "id": "{{input.id}}",
+          "amount": "{{input.amount}}"
+        }
+      }
+    },
+    {
+      "id": "priority",
+      "type": "if",
+      "version": 1,
+      "position": {
+        "x": 640,
+        "y": 160
+      },
+      "config": {
+        "left": "{{input.amount}}",
+        "operator": "gte",
+        "right": 100000
+      },
+      "name": "От 100 000 ₸?"
+    },
+    {
+      "id": "urgent",
+      "type": "log",
+      "version": 1,
+      "position": {
+        "x": 960,
+        "y": 0
+      },
+      "config": {
+        "message": "VIP-заказ {{input.id}} · {{input.amount}} ₸"
+      },
+      "name": "VIP-заказ"
+    },
+    {
+      "id": "standard",
+      "type": "log",
+      "version": 1,
+      "position": {
+        "x": 960,
+        "y": 320
+      },
+      "config": {
+        "message": "Обычный заказ {{input.id}} · {{input.amount}} ₸"
+      },
+      "name": "Обычный заказ"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "start",
+      "port": "next",
+      "to": "prepare"
+    },
+    {
+      "id": "e2",
+      "from": "prepare",
+      "port": "next",
+      "to": "priority"
+    },
+    {
+      "id": "e3",
+      "from": "priority",
+      "port": "true",
+      "to": "urgent"
+    },
+    {
+      "id": "e4",
+      "from": "priority",
+      "port": "false",
+      "to": "standard"
+    }
+  ]
+}

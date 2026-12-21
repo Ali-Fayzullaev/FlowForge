@@ -11,6 +11,7 @@ import {
   type ExecutionDetails,
 } from "@flowforge/contracts";
 import { PageSkeleton } from "@/components/app-shell/shell-skeleton";
+import { ExecutionControls } from "@/components/executions/execution-controls";
 import { AutoRefresh } from "@/components/executions/auto-refresh";
 import { AttemptStatusBadge, ExecutionStatusBadge } from "@/components/executions/execution-status";
 import { JsonView } from "@/components/json-view";
@@ -52,6 +53,7 @@ async function ExecutionContent({ params }: { params: Promise<{ id: string }> })
         {execution.workflowName}
       </Link>
       <PageHeader
+        actions={<ExecutionControls execution={execution} />}
         title={`Запуск ${execution.id.slice(0, 8)}`}
         description={
           <span className="inline-flex flex-wrap items-center gap-2" aria-live="polite">
@@ -64,6 +66,19 @@ async function ExecutionContent({ params }: { params: Promise<{ id: string }> })
         }
       />
 
+      {execution.resumeAt && (
+        <p className="mb-4 rounded-xl border bg-muted p-3 text-sm">
+          Продолжим в {formatDateTime(execution.resumeAt, timezone, true)}
+        </p>
+      )}
+      {execution.retryOf && (
+        <Link className="mb-4 block text-sm text-primary" href={`/executions/${execution.retryOf}`}>
+          Исходный запуск · {execution.retryOf.slice(0, 8)}
+        </Link>
+      )}
+      {execution.outcome === "filtered" && (
+        <p className="mb-4 text-sm text-muted-foreground">Отфильтровано · условие не выполнено</p>
+      )}
       <dl className="grid gap-3 sm:grid-cols-3">
         <Fact label="Создан" value={formatDateTime(execution.createdAt, timezone, true)} />
         <Fact
@@ -144,6 +159,11 @@ function AttemptCard({ execution, attempt }: { execution: ExecutionDetails; atte
             {duration !== null ? ` · ${formatDuration(duration)}` : ""}
           </p>
         </div>
+        {attempt.nodeType === "if" && attempt.port && (
+          <span className="rounded-full bg-muted px-3 py-1 text-sm">
+            Ветка «{attempt.port === "true" ? "Да" : "Нет"}»
+          </span>
+        )}
         <AttemptStatusBadge status={attempt.status} />
       </header>
 

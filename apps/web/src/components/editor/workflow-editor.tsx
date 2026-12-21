@@ -19,6 +19,8 @@ import { EditorStoreContext, useEditor, useEditorStore } from "@/lib/editor/cont
 import type { FlowEdge, FlowNode } from "@/lib/editor/convert";
 import { createEditorStore } from "@/lib/editor/store";
 import { useAutosave } from "@/lib/editor/use-autosave";
+import { useContext, useMemo } from "react";
+import { TestContext, TestProvider } from "./test-panel";
 import { ConflictDialog } from "./conflict-dialog";
 import { EditorToolbar, type EditorWorkflowMeta } from "./editor-toolbar";
 import { FlowNodeComponent } from "./flow-node";
@@ -27,7 +29,7 @@ import { IssuesPanel } from "./issues-panel";
 import { LibraryPanel, NODE_DRAG_TYPE } from "./library-panel";
 
 const NODE_TYPES_MAP: NodeTypes = { flow: FlowNodeComponent };
-const FIT_OPTIONS = { padding: 0.25, maxZoom: 1 } as const;
+const FIT_OPTIONS = { padding: 32, maxZoom: 1 } as const;
 
 type Props = {
   workflow: EditorWorkflowMeta & { name: string; revision: number; graph: WorkflowGraph };
@@ -135,31 +137,33 @@ function EditorLayout({ workflow }: Props) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <EditorToolbar
-        workflow={workflow}
-        flush={flush}
-        issuesOpen={issuesOpen}
-        onToggleIssues={() => setIssuesOpen((open) => !open)}
-        onShowIssues={() => setIssuesOpen(true)}
-      />
-      <div className="flex min-h-0 flex-1">
-        <LibraryPanel onAdd={addToCenter} />
-        <div ref={canvasRef} className="relative min-w-0 flex-1" onDragOver={onDragOver} onDrop={onDrop}>
-          <Canvas />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="absolute top-3 left-3 z-10 bg-background/90 backdrop-blur"
-            onClick={() => void fitView({ ...FIT_OPTIONS, duration: 300 })}
-          >
-            <MaximizeIcon aria-hidden="true" />
-            Вписать схему
-          </Button>
-          {issuesOpen ? <IssuesPanel onClose={() => setIssuesOpen(false)} onFocusNode={focusNode} /> : null}
+      <TestProvider flush={flush}>
+        <EditorToolbar
+          workflow={workflow}
+          flush={flush}
+          issuesOpen={issuesOpen}
+          onToggleIssues={() => setIssuesOpen((open) => !open)}
+          onShowIssues={() => setIssuesOpen(true)}
+        />
+        <div className="flex min-h-0 flex-1">
+          <LibraryPanel onAdd={addToCenter} />
+          <div ref={canvasRef} className="relative min-w-0 flex-1 bg-muted/30" onDragOver={onDragOver} onDrop={onDrop}>
+            <Canvas />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="absolute top-3 left-3 z-10 bg-background/90 backdrop-blur"
+              onClick={() => void fitView({ ...FIT_OPTIONS, duration: 300 })}
+            >
+              <MaximizeIcon aria-hidden="true" />
+              Вписать схему
+            </Button>
+            {issuesOpen ? <IssuesPanel onClose={() => setIssuesOpen(false)} onFocusNode={focusNode} /> : null}
+          </div>
+          <InspectorPanel />
         </div>
-        <InspectorPanel />
-      </div>
+      </TestProvider>
       <ConflictDialog />
     </div>
   );
@@ -168,6 +172,28 @@ function EditorLayout({ workflow }: Props) {
 function Canvas() {
   const nodes = useEditor((s) => s.nodes);
   const edges = useEditor((s) => s.edges);
+  const { result } = useContext(TestContext);
+  const decorated = useMemo(
+    () =>
+      edges.map((edge) => {
+        const port = edge.sourceHandle;
+        const used = result?.attempts.some((a) => a.nodeId === edge.source && a.port === port);
+        const color =
+          port === "true"
+            ? "#10b981"
+            : port === "false"
+              ? "#f97316"
+              : used
+                ? "var(--success)"
+                : "var(--muted-foreground)";
+        return {
+          ...edge,
+          animated: !!used && result?.status === "running",
+          style: { stroke: color, strokeWidth: used ? 3 : 2, opacity: result && !used ? 0.32 : 0.85 },
+        };
+      }),
+    [edges, result],
+  );
   const applyNodeChanges = useEditor((s) => s.applyNodeChanges);
   const applyEdgeChanges = useEditor((s) => s.applyEdgeChanges);
   const connect = useEditor((s) => s.connect);
@@ -177,7 +203,7 @@ function Canvas() {
   return (
     <ReactFlow<FlowNode, FlowEdge>
       nodes={nodes}
-      edges={edges}
+      edges={decorated}
       nodeTypes={NODE_TYPES_MAP}
       onNodesChange={applyNodeChanges}
       onEdgesChange={applyEdgeChanges}
@@ -198,7 +224,13 @@ function Canvas() {
       aria-label="Холст процесса"
     >
       <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
-      <MiniMap pannable zoomable ariaLabel="Мини-карта" className="!rounded-lg !border" />
+      <MiniMap
+        style={{ width: 148, height: 100 }}
+        pannable
+        zoomable
+        ariaLabel="Мини-карта"
+        className="!rounded-lg !border"
+      />
       <Controls showInteractive={false} position="bottom-left" />
     </ReactFlow>
   );

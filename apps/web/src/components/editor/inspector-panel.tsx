@@ -1,6 +1,8 @@
 "use client";
 
 import { CopyIcon, MousePointerClickIcon, Trash2Icon } from "lucide-react";
+import { LogicFields, Variables } from "./logic-fields";
+import { TestButton } from "./test-panel";
 import { useId, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { getNodeDescriptor, type ConfigField } from "@flowforge/node-catalog";
@@ -85,7 +87,7 @@ function NodeInspector({ nodeId }: { nodeId: string }) {
     parsed && !parsed.success ? parsed.error.issues.find((i) => i.path[0] === key)?.message : undefined;
 
   return (
-    <div className="grid gap-5 p-4">
+    <div className="grid grid-cols-1 gap-4 p-4">
       <div className="flex items-start gap-3">
         <NodeIcon type={node.data.type} />
         <div className="min-w-0">
@@ -108,16 +110,21 @@ function NodeInspector({ nodeId }: { nodeId: string }) {
         </p>
       </div>
 
-      {descriptor?.fields.map((field) => (
-        <ConfigFieldInput
-          key={field.key}
-          field={field}
-          node={node}
-          error={fieldError(field.key)}
-          onChange={(value) => updateNode(nodeId, { config: { ...node.data.config, [field.key]: value } }, field.key)}
-        />
-      ))}
+      {["if", "filter", "transform", "delay"].includes(node.data.type) ? (
+        <LogicFields node={node} />
+      ) : (
+        descriptor?.fields.map((field) => (
+          <ConfigFieldInput
+            key={field.key}
+            field={field}
+            node={node}
+            error={fieldError(field.key)}
+            onChange={(value) => updateNode(nodeId, { config: { ...node.data.config, [field.key]: value } }, field.key)}
+          />
+        ))
+      )}
 
+      <TestButton nodeId={nodeId} />
       {issues.length > 0 ? (
         <ul
           className="grid gap-1.5 rounded-lg border border-destructive/30 bg-destructive/5 p-3"
@@ -168,6 +175,9 @@ function ConfigFieldInput({
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{field.label}</Label>
+      <div className="flex justify-end">
+        <Variables id={node.id} insert={(v) => onChange(text + v)} />
+      </div>
       {field.multiline ? (
         <Textarea
           {...shared}

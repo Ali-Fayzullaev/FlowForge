@@ -1,0 +1,163 @@
+import { test, expect, type Page } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+import { OWNER, prepareOnboardedOwner, signIn } from "./fixtures";
+import delayed from "../../examples/order-delay.json";
+import filter from "../../examples/order-filter.json";
+import { executionDetailsSchema } from "../../packages/contracts/src/execution";
+
+test.use({ viewport: { width: 1600, height: 960 } });
+test.beforeAll(prepareOnboardedOwner);
+test.setTimeout(110_000);
+
+async function load(page: Page, file: string) {
+  await page.goto("/workflows");
+  await expect(page.getByRole("button", { name: "Новый процесс", exact: true })).toBeEnabled();
+  await page.getByTestId("import-input").setInputFiles("examples/" + file + ".json");
+  await expect(page.getByTestId("node-start")).toBeVisible();
+}
+async function launch(page: Page, input?: unknown, step = false) {
+  await page.getByRole("button", { name: step ? "Проверить шаг" : "Тест", exact: true }).click();
+  if (input) await page.getByLabel("Входной JSON").fill(JSON.stringify(input));
+  const region = page.getByRole("region", { name: "Результат теста" });
+  const before = await region
+    .getByRole("link")
+    .getAttribute("href", { timeout: 100 })
+    .catch(() => null);
+  await page.getByRole("button", { name: "Запустить тест" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 15000 });
+  await expect(region.getByRole("link")).toBeVisible();
+  if (before) await expect(region.getByRole("link")).not.toHaveAttribute("href", before);
+  return region;
+}
+
+test("A06 · импорт и пять наборов данных, изолированный тест и A04", async ({ page }) => {
+  await signIn(page);
+  await load(page, "lead-routing");
+  for (const [budget, message] of [
+    [120000, "Срочная заявка L-42 от Алия"],
+    [100000, "Срочная заявка L-42 от Алия"],
+    [99999, "Обычная заявка L-42"],
+    ["120000", "TYPE_MISMATCH"],
+    [undefined, "MISSING_FIELD"],
+  ] as const) {
+    const details = await launch(page, { id: "L-42", name: "Алия", budget });
+    await expect(details).toContainText(message, { timeout: 20000 });
+    await expect(details.locator("details")).toHaveCount(typeof budget === "number" ? 4 : budget ? 3 : 2);
+  }
+  await page.getByTestId("node-priority").click();
+  const result = await launch(page, { budget: 100000 }, true);
+  await expect(result).toContainText("Да", { timeout: 15000 });
+  await expect(result.locator("details")).toHaveCount(1);
+  await page.getByTestId("node-standard").click();
+  await page.getByLabel("Сообщение", { exact: true }).fill("{{steps.urgent.output.id}}");
+  await expect(page.getByLabel("Замечания")).toContainText("не выполняется");
+  await page.getByRole("button", { name: "Опубликовать" }).click();
+  await expect(page.getByText("Исправьте замечания перед публикацией.")).toBeVisible();
+});
+
+test("VIP и обычный заказ, выбор полей предыдущего шага", async ({ page }) => {
+  await signIn(page);
+  await load(page, "order-vip");
+  await page.getByTestId("node-priority").click();
+  await page.getByRole("button", { name: "Переменная" }).first().click();
+  await page.getByRole("button", { name: "steps.prepare.output.amount", exact: true }).click();
+  await expect(page.getByLabel("Что сравнить", { exact: true })).toHaveValue("{{steps.prepare.output.amount}}");
+  const region = await launch(page);
+  await expect(region).toContainText("VIP-заказ O-42", { timeout: 20000 });
+  await page.getByRole("button", { name: "Вписать схему" }).click();
+  await expect(page.getByText("Процесс импортирован как черновик")).toHaveCount(0);
+  await page.waitForTimeout(450);
+  if (process.env.FLOWFORGE_SCREENSHOT) await page.screenshot({ path: "docs/screenshots/automation.png" });
+  await expect(await launch(page, { id: "O-43", amount: 500 })).toContainText("Обычный заказ O-43", { timeout: 20000 });
+});
+
+async function api() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+  const db = createClient(url, key, { auth: { persistSession: false } });
+  const { data, error } = await db.auth.signInWithPassword(OWNER);
+  if (error) throw error;
+  async function command(path: string, body: unknown, method = "POST", request = crypto.randomUUID()) {
+    const response = await fetch(url + "/functions/v1/api/" + path, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer " + data.session!.access_token,
+        apikey: key,
+        "Idempotency-Key": request,
+      },
+      body: JSON.stringify(body),
+    });
+    const json = await response.json();
+    expect(response.ok, JSON.stringify(json.error)).toBe(true);
+    return json;
+  }
+  async function details(id: string) {
+    const { data, error } = await db.rpc("get_execution_details", { p_execution_id: id });
+    if (error) throw error;
+    return executionDetailsSchema.parse(data);
+  }
+  async function until(id: string, status: string) {
+    await expect
+      .poll(async () => (await details(id)).status, { timeout: 30000, intervals: [250, 500, 1000] })
+      .toBe(status);
+    return details(id);
+  }
+  async function create(graph: unknown) {
+    const workflow = await command("workflows", { workspaceId: process.env.E2E_WORKSPACE, name: "Магазин", graph });
+    return "workflows/" + workflow.id + "/";
+  }
+  return { command, until, create, details };
+}
+test("A07, A15 · версии на паузе и отмена до пробуждения", async () => {
+  const { create, command, until, details } = await api();
+  const graph = structuredClone(delayed);
+  graph.nodes[1]!.config.seconds = 8;
+  const path = await create(graph);
+  await command(path + "publish", { expectedRevision: 1 });
+  await command(path + "state", { action: "activate" });
+  const run = async () => (await command(path + "run", { input: graph.nodes[0]!.config.sample })).executionId;
+  const first = await run(),
+    stop = await run();
+  await until(first, "waiting");
+  await until(stop, "waiting");
+  await command("executions/" + stop + "/cancel", {});
+  graph.nodes[2]!.config.message = "Версия 2";
+  graph.nodes[1]!.config.seconds = 1;
+  await command(path.slice(0, -1), { graph, expectedRevision: 1 }, "PATCH");
+  await command(path + "publish", { expectedRevision: 2 });
+  const second = await run();
+  const newer = await until(second, "succeeded");
+  expect(newer.versionNumber).toBe(2);
+  expect(newer.attempts.at(-1)?.note?.message).toBe("Версия 2");
+  const older = await until(first, "succeeded");
+  expect(older.versionNumber).toBe(1);
+  expect(older.attempts.at(-1)?.note?.message).toContain("O-42");
+  expect(Date.parse(older.finishedAt!) - Date.parse(older.createdAt)).toBeGreaterThanOrEqual(8000);
+  const cancelled = await details(stop);
+  expect(cancelled.status).toBe("cancelled");
+  expect(cancelled.attempts.map((a) => a.nodeType)).toEqual(["manual", "delay"]);
+});
+test("A20 · город, остановка filtered и идемпотентный повтор", async () => {
+  const { create, command, until } = await api();
+  const path = await create(filter);
+  const execute = async (city: string) =>
+    until(
+      (await command(path + "test", { expectedRevision: 1, input: { id: "O-23", city } })).executionId,
+      "succeeded",
+    );
+  const yes = await execute("Алматы");
+  expect(yes.attempts.at(-1)?.note?.message).toContain("Алматы");
+  const no = await execute("Астана");
+  expect(no.outcome).toBe("filtered");
+  expect(no.attempts).toHaveLength(2);
+  const key = crypto.randomUUID();
+  const retry = () => command("executions/" + no.id + "/retry", { confirm: true }, "POST", key);
+  const [a, b] = await Promise.all([retry(), retry()]);
+  expect(a.executionId).toBe(b.executionId);
+  expect(a.executionId).not.toBe(no.id);
+  const copy = await until(a.executionId, "succeeded");
+  expect(copy.retryOf).toBe(no.id);
+  expect(copy.outcome).toBe("filtered");
+  expect(copy.trigger).toEqual(no.trigger);
+});

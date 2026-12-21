@@ -7,6 +7,7 @@
 
 import {
   emptyGraph,
+  nodeIdSchema,
   idempotencyKeySchema,
   jsonObjectSchema,
   MAX_PAYLOAD_BYTES,
@@ -155,7 +156,81 @@ const runWorkflow: Handler = async ({ req, userId, admin }, { id }) => {
   return json(data, 202);
 };
 
+const testWorkflow: Handler = async ({ req, token, userId, admin }, { id }) => {
+  const workflowId = parse(uuid, id);
+  const key = parse(idempotencyKeySchema, req.headers.get("idempotency-key") ?? "");
+  const { input, expectedRevision, nodeId, fixtures } = parse(
+    publishSchema.extend({
+      input: jsonObjectSchema,
+      nodeId: nodeIdSchema.optional(),
+      fixtures: z.record(nodeIdSchema, jsonObjectSchema).optional(),
+      live: z.literal(false).optional(),
+    }),
+    await readJson(req),
+  );
+  if (jsonByteLength(input) > MAX_PAYLOAD_BYTES || jsonByteLength(fixtures ?? {}) > MAX_PAYLOAD_BYTES)
+    throw new HttpError("PAYLOAD_TOO_LARGE");
+  const { data: wf, error: readError } = await userClient(token)
+    .from("workflows")
+    .select("draft_graph,revision")
+    .eq("id", workflowId)
+    .maybeSingle();
+  if (readError) throw fromDbError(readError);
+  if (!wf) throw new HttpError("NOT_FOUND");
+  if (wf.revision === expectedRevision) {
+    const checked = validateGraph(wf.draft_graph, "test");
+    if (!nodeId && !checked.ok) throw invalidGraph(checked.issues);
+    if (nodeId) {
+      if (!checked.graph?.nodes.some((n) => n.id === nodeId)) throw new HttpError("NOT_FOUND");
+      const problems = checked.issues.filter(
+        (i) => i.nodeId === nodeId && ["NODE_VERSION", "CONFIG_INVALID", "REFERENCE_INVALID"].includes(i.code),
+      );
+      if (problems.length) throw invalidGraph(problems);
+    }
+  }
+  const { data, error } = await admin.rpc("api_submit_execution", {
+    p_actor_id: userId,
+    p_workflow_id: workflowId,
+    p_input: asJson(input),
+    p_idempotency_key: key,
+    p_request: asJson({ source: "test", expectedRevision, nodeId, fixtures }),
+  });
+  if (error) throw fromDbError(error);
+  return json(data, 202);
+};
+const cancel: Handler = async ({ admin, userId }, { id }) => {
+  const { data, error } = await admin.rpc("api_cancel_execution", {
+    p_actor_id: userId,
+    p_execution_id: parse(uuid, id),
+  });
+  if (error) throw fromDbError(error);
+  return json(data);
+};
+const retry: Handler = async ({ req, admin, userId, token }, { id }) => {
+  const retryOf = parse(uuid, id);
+  parse(z.object({ confirm: z.literal(true) }), await readJson(req));
+  const key = parse(idempotencyKeySchema, req.headers.get("idempotency-key") ?? "");
+  const { data: ex, error: readError } = await userClient(token)
+    .from("executions")
+    .select("workflow_id")
+    .eq("id", retryOf)
+    .maybeSingle();
+  if (readError) throw fromDbError(readError);
+  if (!ex) throw new HttpError("NOT_FOUND");
+  const { data, error } = await admin.rpc("api_submit_execution", {
+    p_actor_id: userId,
+    p_workflow_id: ex.workflow_id,
+    p_input: {},
+    p_idempotency_key: key,
+    p_request: { source: "retry", retryOf },
+  });
+  if (error) throw fromDbError(error);
+  return json({ ...(data as object), retryOf }, 202);
+};
 const routes: { method: string; pattern: URLPattern; handler: Handler }[] = [
+  { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/test" }), handler: testWorkflow },
+  { method: "POST", pattern: new URLPattern({ pathname: "*/api/executions/:id/cancel" }), handler: cancel },
+  { method: "POST", pattern: new URLPattern({ pathname: "*/api/executions/:id/retry" }), handler: retry },
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows" }), handler: createWorkflow },
   { method: "PATCH", pattern: new URLPattern({ pathname: "*/api/workflows/:id" }), handler: saveDraft },
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/publish" }), handler: publishWorkflow },

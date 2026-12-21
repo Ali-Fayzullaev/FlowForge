@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 3300;
+const PORT = 3314;
 const isCI = Boolean(process.env.CI);
 
 /**
@@ -24,9 +24,9 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: isCI ? "pnpm --filter @flowforge/web start" : "pnpm dev",
+    command: `pnpm --filter @flowforge/web exec next ${isCI || process.env.E2E_PRODUCTION ? "start" : "dev"} --port ${PORT}`,
     url: `http://127.0.0.1:${PORT}/login`,
-    reuseExistingServer: !isCI,
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

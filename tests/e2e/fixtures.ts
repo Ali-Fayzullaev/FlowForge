@@ -44,6 +44,8 @@ export async function prepareOnboardedOwner() {
     .single();
   if (memberError) throw memberError;
 
+  if (membership.workspace_id !== process.env.E2E_WORKSPACE)
+    throw new Error("Ожидалось изолированное тестовое пространство.");
   const { error: cleanupError } = await admin.from("workflows").delete().eq("workspace_id", membership.workspace_id);
   if (cleanupError) throw cleanupError;
 }

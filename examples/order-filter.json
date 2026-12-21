@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "name": "Магазин · Доставка в Алматы",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "manual",
+      "version": 1,
+      "position": {
+        "x": 0,
+        "y": 160
+      },
+      "config": {
+        "sample": {
+          "id": "O-42",
+          "amount": 120000,
+          "city": "Алматы"
+        }
+      }
+    },
+    {
+      "id": "filter",
+      "type": "filter",
+      "version": 1,
+      "position": {
+        "x": 320,
+        "y": 160
+      },
+      "config": {
+        "left": "{{input.city}}",
+        "operator": "eq",
+        "right": "Алматы"
+      }
+    },
+    {
+      "id": "done",
+      "type": "log",
+      "version": 1,
+      "position": {
+        "x": 640,
+        "y": 160
+      },
+      "config": {
+        "message": "Заказ {{input.id}} обработан · {{input.city}}"
+      },
+      "name": "Заказ обработан"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "start",
+      "port": "next",
+      "to": "filter"
+    },
+    {
+      "id": "e2",
+      "from": "filter",
+      "port": "pass",
+      "to": "done"
+    }
+  ]
+}

@@ -133,3 +133,29 @@ export async function duplicateWorkflow(workflowId: string): Promise<ActionResul
   if (!workflow?.draftGraph) return { ok: false, code: "NOT_FOUND", message: "Процесс недоступен." };
   return createWorkflowCopy(workflow.name, workflow.draftGraph);
 }
+
+export async function testDraft(
+  workflowId: string,
+  expectedRevision: number,
+  input: Record<string, unknown>,
+  nodeId: string | undefined,
+  fixtures: Record<string, unknown>,
+  idempotencyKey: string,
+) {
+  return run(() =>
+    callApi<{ executionId: string }>(
+      ("/workflows/" + workflowId + "/test") as `/${string}`,
+      { expectedRevision, input, nodeId, fixtures },
+      { idempotencyKey },
+    ),
+  );
+}
+export async function controlExecution(id: string, retry: boolean, idempotencyKey: string) {
+  return run(() =>
+    callApi<{ executionId?: string }>(
+      ("/executions/" + id + (retry ? "/retry" : "/cancel")) as `/${string}`,
+      { confirm: true },
+      { idempotencyKey },
+    ),
+  );
+}

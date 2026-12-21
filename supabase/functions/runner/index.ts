@@ -54,6 +54,7 @@ async function runJob(db: Db, job: Job): Promise<void> {
     result = {
       status: "succeeded",
       port: step.port,
+      delaySeconds: step.delaySeconds,
       input,
       output: step.output,
       note: step.details ?? null,

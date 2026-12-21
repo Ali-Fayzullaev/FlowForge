@@ -14,6 +14,7 @@ export type Database = {
           finished_at: string | null;
           id: string;
           mode: Database["public"]["Enums"]["execution_mode"];
+          outcome: string | null;
           retry_of: string | null;
           row_revision: number;
           source: Database["public"]["Enums"]["execution_source"];
@@ -32,6 +33,7 @@ export type Database = {
           finished_at?: string | null;
           id?: string;
           mode?: Database["public"]["Enums"]["execution_mode"];
+          outcome?: string | null;
           retry_of?: string | null;
           row_revision?: number;
           source: Database["public"]["Enums"]["execution_source"];
@@ -49,6 +51,7 @@ export type Database = {
           finished_at?: string | null;
           id?: string;
           mode?: Database["public"]["Enums"]["execution_mode"];
+          outcome?: string | null;
           retry_of?: string | null;
           row_revision?: number;
           source?: Database["public"]["Enums"]["execution_source"];
@@ -345,6 +348,7 @@ export type Database = {
       admin_bootstrap_owner: { Args: { p_user_id: string; p_workspace_name?: string }; Returns: Json };
       admin_configure_runner: { Args: { p_key: string; p_url: string }; Returns: undefined };
       admin_installation_owner: { Args: Record<PropertyKey, never>; Returns: string };
+      api_cancel_execution: { Args: { p_actor_id: string; p_execution_id: string }; Returns: Json };
       api_create_workflow: {
         Args: { p_actor_id: string; p_graph: Json; p_name: string; p_workspace_id: string };
         Returns: Json;
@@ -366,6 +370,10 @@ export type Database = {
       api_set_workflow_state: { Args: { p_action: string; p_actor_id: string; p_workflow_id: string }; Returns: Json };
       api_start_execution: {
         Args: { p_actor_id: string; p_idempotency_key: string; p_input: Json; p_workflow_id: string };
+        Returns: Json;
+      };
+      api_submit_execution: {
+        Args: { p_actor_id: string; p_idempotency_key: string; p_input: Json; p_request: Json; p_workflow_id: string };
         Returns: Json;
       };
       complete_setup: { Args: { p_display_name: string; p_timezone: string }; Returns: Json };

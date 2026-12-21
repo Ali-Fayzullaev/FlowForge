@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 \ir helpers.inc
 
-select plan(44);
+select plan(45);
 
 -- ---------------------------------------------------------------- данные
 select pg_temp.create_user('a1111111-1111-1111-1111-111111111111', 'owner@flowforge.test');
@@ -291,6 +291,13 @@ reset role;
 
 -- ---------------------------------------------------------------- детали
 select pg_temp.login_as('a2222222-2222-2222-2222-222222222222');
+select results_eq(
+  format($$ select d->>'trigger', d#>>'{attempts,1,note}', d->>'status' from public.get_execution_details(%L) d $$, :'ex_id'),
+  $$ values (null::text, null::text, 'succeeded') $$,
+  'Viewer видит только метаданные'
+);
+reset role;
+select pg_temp.login_as('a1111111-1111-1111-1111-111111111111');
 select results_eq(
   format($$ select jsonb_array_length(d -> 'attempts'), d -> 'attempts' -> 1 -> 'note' ->> 'message', d ->> 'status'
             from public.get_execution_details(%L) d $$, :'ex_id'),

@@ -1,11 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import { OWNER } from "./fixtures";
 
-/**
- * Готовит тестового владельца на локальной установке: создаёт учётную запись
- * при необходимости и сбрасывает первичную настройку профиля, чтобы сценарий
- * прошёл путь нового пользователя. Работает только с локальным Supabase.
- */
+/** Каждый прогон получает отдельное пространство без доступа к пользовательским процессам. */
 export default async function globalSetup() {
   for (const file of [".env.local"]) {
     try {
@@ -25,28 +20,32 @@ export default async function globalSetup() {
 
   const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  const { data: list, error: listError } = await admin.auth.admin.listUsers({ perPage: 200 });
-  if (listError) throw listError;
-  let user = list.users.find((u) => u.email === OWNER.email);
-  if (!user) {
-    const { data, error } = await admin.auth.admin.createUser({
-      email: OWNER.email,
-      password: OWNER.password,
-      email_confirm: true,
-    });
-    if (error) throw error;
-    user = data.user;
-  } else {
-    const { error } = await admin.auth.admin.updateUserById(user.id, { password: OWNER.password });
+  const email = "test-" + crypto.randomUUID() + "@flowforge.test";
+  const password = crypto.randomUUID();
+  const {
+    data: { user },
+    error,
+  } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  if (error || !user) throw error ?? new Error("Не удалось создать тестовую учётную запись.");
+  const workspace = crypto.randomUUID();
+  async function cleanup() {
+    await admin.from("workspaces").delete().eq("id", workspace).throwOnError();
+    const { error } = await admin.auth.admin.deleteUser(user!.id);
     if (error) throw error;
   }
-
-  const { error: bootstrapError } = await admin.rpc("admin_bootstrap_owner", { p_user_id: user.id });
-  if (bootstrapError) throw new Error(`Не удалось закрепить тестового владельца: ${bootstrapError.message}`);
-
-  const { error: resetError } = await admin
-    .from("profiles")
-    .update({ onboarded_at: null, display_name: null, timezone: null })
-    .eq("user_id", user.id);
-  if (resetError) throw resetError;
+  try {
+    await admin.from("profiles").insert({ user_id: user.id }).throwOnError();
+    await admin.from("workspaces").insert({ id: workspace, name: "Моё пространство" }).throwOnError();
+    await admin
+      .from("workspace_members")
+      .insert({ user_id: user.id, workspace_id: workspace, role: "owner" })
+      .throwOnError();
+    process.env.E2E_OWNER_EMAIL = email;
+    process.env.E2E_OWNER_PASSWORD = password;
+    process.env.E2E_WORKSPACE = workspace;
+    return cleanup;
+  } catch (e) {
+    await cleanup();
+    throw e;
+  }
 }

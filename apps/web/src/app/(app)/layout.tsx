@@ -27,7 +27,7 @@ async function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-dvh lg:has-[.ff-editor]:[&>aside]:hidden">
       <a
         href="#content"
         className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"

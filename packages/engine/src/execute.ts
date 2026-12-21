@@ -6,7 +6,14 @@ import {
   type NodeType,
   type WorkflowGraph,
 } from "@flowforge/contracts";
-import { LOG_MESSAGE_MAX, getNodeDescriptor, logConfigSchema } from "@flowforge/node-catalog";
+import { matches, resolve } from "./condition.ts";
+import {
+  transformSchema,
+  delaySchema,
+  LOG_MESSAGE_MAX,
+  getNodeDescriptor,
+  logConfigSchema,
+} from "@flowforge/node-catalog";
 import { EngineError } from "./errors.ts";
 import { renderTemplate, type ExpressionScope } from "./expressions.ts";
 
@@ -16,6 +23,7 @@ export type StepResult = {
   /** Выход, по которому идти дальше. */
   port: string;
   /** Подробности для истории запуска (без секретов). */
+  delaySeconds?: number;
   details?: Record<string, unknown>;
 };
 
@@ -41,6 +49,24 @@ function asText(value: unknown): string {
 const handlers: Partial<Record<NodeType, Handler>> = {
   manual: ({ scope }) => ({ output: scope.trigger, port: "next" }),
 
+  transform: ({ node, scope }) => {
+    const { fields } = transformSchema.parse(node.config);
+    const output: Record<string, unknown> = {};
+    let bytes = 0;
+    for (const [key, value] of Object.entries(fields)) {
+      output[key] = resolve(value, scope);
+      bytes += jsonByteLength(output[key]);
+      if (bytes > MAX_PAYLOAD_BYTES) throw new EngineError("OUTPUT_TOO_LARGE", "Результат шага больше 256 КиБ.");
+    }
+    return { output, port: "next" };
+  },
+  if: ({ node, scope }) => ({ output: scope.input, port: String(matches(node.config, scope)) }),
+  filter: ({ node, scope }) => ({ output: scope.input, port: matches(node.config, scope) ? "pass" : "filtered" }),
+  delay: ({ node, scope }) => ({
+    output: scope.input,
+    port: "next",
+    delaySeconds: delaySchema.parse(node.config).seconds,
+  }),
   log: ({ node, scope }) => {
     const config = logConfigSchema.parse(node.config);
     const message = sanitizeText(asText(renderTemplate(config.message, scope)), LOG_MESSAGE_MAX);

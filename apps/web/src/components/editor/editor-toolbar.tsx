@@ -28,6 +28,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { LogoMark } from "@/components/brand/logo";
+import { TestButton } from "./test-panel";
 import { Switch } from "@/components/ui/switch";
 import { RunForm } from "@/components/workflows/run-form";
 import { changeWorkflowState, createWorkflowCopy, publishWorkflow } from "@/lib/actions/editor";
@@ -151,7 +153,10 @@ export function EditorToolbar({ workflow, flush, issuesOpen, onToggleIssues, onS
   }
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3">
+    <header className="flex min-h-14 flex-wrap py-2 shrink-0 items-center gap-2 border-b bg-background px-3">
+      <Link href="/dashboard" aria-label="FlowForge" className="mr-1">
+        <LogoMark />
+      </Link>
       <Button asChild variant="ghost" size="sm">
         <Link href="/workflows">
           <ChevronLeftIcon aria-hidden="true" />
@@ -162,7 +167,7 @@ export function EditorToolbar({ workflow, flush, issuesOpen, onToggleIssues, onS
       <NameInput />
       <SaveIndicator onRetry={() => void flush()} />
 
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex flex-wrap items-center gap-1.5">
         <Button
           type="button"
           variant="ghost"
@@ -219,6 +224,7 @@ export function EditorToolbar({ workflow, flush, issuesOpen, onToggleIssues, onS
           </label>
         ) : null}
 
+        <TestButton />
         {canRun ? (
           <Button type="button" variant="outline" size="sm" onClick={() => setRunOpen(true)}>
             <PlayIcon aria-hidden="true" />
@@ -309,7 +315,7 @@ function NameInput() {
           event.currentTarget.blur();
         }
       }}
-      className="h-8 min-w-0 max-w-72 truncate rounded-md border border-transparent bg-transparent px-2 text-sm font-medium outline-none hover:border-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
+      className="h-8 min-w-0 w-64 max-w-72 truncate rounded-md border border-transparent bg-transparent px-2 text-sm font-medium outline-none hover:border-border focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40"
     />
   );
 }
