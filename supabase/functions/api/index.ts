@@ -37,6 +37,13 @@ const createSchema = z.object({
   graph: z.unknown().optional(),
 });
 const publishSchema = z.object({ expectedRevision: z.number().int().positive() });
+const saveSchema = z
+  .object({
+    expectedRevision: z.number().int().positive(),
+    name: z.string().trim().min(1, "Введите название.").max(80, "Название — до 80 символов.").optional(),
+    graph: z.unknown().optional(),
+  })
+  .refine((v) => v.name !== undefined || v.graph !== undefined, { error: "Нечего сохранять." });
 const stateSchema = z.object({ action: z.enum(["activate", "deactivate", "archive", "restore"]) });
 const runSchema = z.object({ input: jsonObjectSchema });
 
@@ -98,6 +105,28 @@ const publishWorkflow: Handler = async ({ req, userId, token, admin }, { id }) =
   return json(data);
 };
 
+/** PATCH /workflows/:id — сохранение черновика. Незаконченная схема допустима, проверяется только формат. */
+const saveDraft: Handler = async ({ req, userId, admin }, { id }) => {
+  const workflowId = parse(uuid, id);
+  const body = parse(saveSchema, await readJson(req));
+  let graph: unknown = null;
+  if (body.graph !== undefined) {
+    const checked = validateGraph(body.graph, "draft");
+    if (!checked.ok) throw invalidGraph(checked.issues);
+    graph = checked.graph;
+  }
+
+  const { data, error } = await admin.rpc("api_save_draft", {
+    p_actor_id: userId,
+    p_workflow_id: workflowId,
+    p_expected_revision: body.expectedRevision,
+    ...(body.name !== undefined ? { p_name: body.name } : {}),
+    ...(graph !== null ? { p_graph: asJson(graph) } : {}),
+  });
+  if (error) throw fromDbError(error);
+  return json(data);
+};
+
 const setWorkflowState: Handler = async ({ req, userId, admin }, { id }) => {
   const workflowId = parse(uuid, id);
   const body = parse(stateSchema, await readJson(req));
@@ -128,6 +157,7 @@ const runWorkflow: Handler = async ({ req, userId, admin }, { id }) => {
 
 const routes: { method: string; pattern: URLPattern; handler: Handler }[] = [
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows" }), handler: createWorkflow },
+  { method: "PATCH", pattern: new URLPattern({ pathname: "*/api/workflows/:id" }), handler: saveDraft },
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/publish" }), handler: publishWorkflow },
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/state" }), handler: setWorkflowState },
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/run" }), handler: runWorkflow },
@@ -138,9 +168,10 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_HEADERS });
 
   try {
-    const match = routes.map((r) => ({ route: r, result: r.pattern.exec(req.url) })).find((m) => m.result !== null);
-    if (!match) throw new HttpError("NOT_FOUND", "Маршрут не найден.");
-    if (match.route.method !== req.method) throw new HttpError("VALIDATION_FAILED", "Метод не поддерживается.");
+    const matches = routes.map((r) => ({ route: r, result: r.pattern.exec(req.url) })).filter((m) => m.result !== null);
+    if (matches.length === 0) throw new HttpError("NOT_FOUND", "Маршрут не найден.");
+    const match = matches.find((m) => m.route.method === req.method);
+    if (!match) throw new HttpError("VALIDATION_FAILED", "Метод не поддерживается.");
 
     const token = bearerToken(req);
     if (!token) throw new HttpError("UNAUTHENTICATED");
