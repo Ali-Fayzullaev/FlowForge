@@ -60,3 +60,74 @@ export const runWorkflowInputSchema = z.object({
 });
 
 export type ExecutionStartResult = { executionId: string; duplicate: boolean };
+
+export const ATTEMPT_STATUS_LABELS: Record<AttemptStatus, string> = {
+  running: "Выполняется",
+  succeeded: "Завершён",
+  failed: "Ошибка",
+  interrupted: "Прерван",
+  uncertain: "Результат неизвестен",
+};
+
+/** Понятные названия кодов ошибок шагов и запусков. */
+export const EXECUTION_ERROR_LABELS: Record<string, string> = {
+  MISSING_FIELD: "Нет нужного поля во входных данных",
+  TYPE_MISMATCH: "Значение неподходящего типа",
+  EXPRESSION_INVALID: "Некорректное выражение",
+  CONFIG_INVALID: "Некорректные настройки блока",
+  NODE_UNSUPPORTED: "Блок не поддерживается",
+  OUTPUT_TOO_LARGE: "Результат шага слишком большой",
+  GRAPH_INVALID: "Ошибка в схеме процесса",
+  EXECUTION_TIMEOUT: "Превышено время запуска",
+  EXECUTION_DATA_LIMIT: "Превышен объём данных запуска",
+  LEASE_EXPIRED: "Исполнитель не ответил вовремя",
+  STEP_FAILED: "Шаг завершился ошибкой",
+  INTERNAL: "Внутренняя ошибка исполнителя",
+};
+
+export function describeExecutionError(code: string | null | undefined): string | null {
+  if (!code) return null;
+  return EXECUTION_ERROR_LABELS[code] ?? code;
+}
+
+const isoDate = z.string().min(1);
+
+export const attemptDetailsSchema = z.object({
+  id: z.string(),
+  nodeId: z.string(),
+  nodeType: z.string(),
+  attemptNo: z.number().int(),
+  seq: z.number().int(),
+  status: z.enum(ATTEMPT_STATUSES),
+  port: z.string().nullable(),
+  errorCode: z.string().nullable(),
+  errorMessage: z.string().nullable(),
+  errorPath: z.string().nullable(),
+  input: z.unknown().optional(),
+  output: z.unknown().optional(),
+  note: z.record(z.string(), z.unknown()).nullable(),
+  startedAt: isoDate,
+  finishedAt: isoDate.nullable(),
+});
+export type AttemptDetails = z.infer<typeof attemptDetailsSchema>;
+
+/** Ответ get_execution_details: запуск, блоки версии и попытки с очищенными данными. */
+export const executionDetailsSchema = z.object({
+  id: z.string(),
+  workflowId: z.string(),
+  workflowName: z.string(),
+  versionNumber: z.number().int().nullable(),
+  status: z.enum(EXECUTION_STATUSES),
+  source: z.enum(EXECUTION_SOURCES),
+  mode: z.enum(["production", "test"]),
+  currentNodeId: z.string().nullable(),
+  errorCode: z.string().nullable(),
+  rowRevision: z.number().int(),
+  createdAt: isoDate,
+  startedAt: isoDate.nullable(),
+  finishedAt: isoDate.nullable(),
+  nodes: z.array(z.object({ id: z.string(), type: z.string(), name: z.string().nullable() })),
+  trigger: z.unknown().nullable(),
+  attempts: z.array(attemptDetailsSchema),
+});
+export type ExecutionDetails = z.infer<typeof executionDetailsSchema>;
