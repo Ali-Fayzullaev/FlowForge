@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 export function SettingsSection({
   title,
@@ -9,7 +9,7 @@ export function SettingsSection({
   description: string;
   children: ReactNode;
 }) {
-  const id = `section-${title}`;
+  const id = useId();
   return (
     <section
       aria-labelledby={id}

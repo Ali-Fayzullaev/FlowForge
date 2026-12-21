@@ -20,9 +20,11 @@
     "owner:reset-password": "node scripts/owner-reset-password.mjs",
     "stop:local": "supabase stop",
     "db:test": "supabase test db",
-    "db:types": "node scripts/gen-types.mjs"
+    "db:types": "node scripts/gen-types.mjs",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@supabase/supabase-js": "2.121.0",
     "prettier": "^3.6.2",
     "supabase": "3.7.0",
