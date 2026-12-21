@@ -1,0 +1,22 @@
+{
+  "name": "@flowforge/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Общие контракты FlowForge: формат графа, команды API и коды ошибок. Работает в Next.js и Deno.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}
