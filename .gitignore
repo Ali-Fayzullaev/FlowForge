@@ -1,0 +1,35 @@
+# Локальные настройки и ключи
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.local
+.vercel/
+supabase/.temp/
+supabase/.branches/
+supabase/.env*
+!supabase/.env.example
+backups/
+*.dump
+
+# Зависимости, сборка и тесты
+node_modules/
+.pnpm-store/
+.next/
+.turbo/
+out/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.log
+
+# IDE и ОС
+.idea/
+.DS_Store
+Thumbs.db
