@@ -469,6 +469,7 @@
   // (работает и с асимметричными ключами), `runner` — внутренний ключ из Vault.
   "functions": {
     "api": { "verify_jwt": false },
+    "hook": { "verify_jwt": false },
     "runner": { "verify_jwt": false }
   },
 

@@ -47,6 +47,8 @@ function asText(value: unknown): string {
 }
 
 const handlers: Partial<Record<NodeType, Handler>> = {
+  webhook: ({ scope }) => ({ output: scope.trigger, port: "next" }),
+  schedule: ({ scope }) => ({ output: scope.trigger, port: "next" }),
   manual: ({ scope }) => ({ output: scope.trigger, port: "next" }),
 
   transform: ({ node, scope }) => {
