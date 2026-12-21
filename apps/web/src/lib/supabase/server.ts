@@ -1,6 +1,7 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import type { Database } from "@flowforge/contracts";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { getPublicEnv } from "@/lib/env";
 
@@ -11,6 +12,9 @@ import { getPublicEnv } from "@/lib/env";
  */
 export async function createClient() {
   const cookieStore = await cookies();
+  // Клиент Auth читает текущее время (срок токена). С Cache Components это
+  // работа только во время запроса: io() приостанавливает её при пререндере.
+  await io();
   const env = getPublicEnv();
 
   return createServerClient<Database>(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
