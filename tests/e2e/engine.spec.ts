@@ -107,7 +107,7 @@ async function api() {
     const workflow = await command("workflows", { workspaceId: process.env.E2E_WORKSPACE, name: "Магазин", graph });
     return "workflows/" + workflow.id + "/";
   }
-  return { command, until, create, details };
+  return { db, command, until, create, details };
 }
 test("A07, A15 · версии на паузе и отмена до пробуждения", async () => {
   const { create, command, until, details } = await api();
@@ -160,4 +160,71 @@ test("A20 · город, остановка filtered и идемпотентны
   expect(copy.retryOf).toBe(no.id);
   expect(copy.outcome).toBe("filtered");
   expect(copy.trigger).toEqual(no.trigger);
+});
+
+test("A08, A09, A22 · одновременная доставка, ротация, лимит", async () => {
+  const { create, command, until } = await api();
+  const path = await create({
+    ...filter,
+    nodes: [{ ...filter.nodes[0], type: "webhook", config: {} }, ...filter.nodes.slice(1)],
+  });
+  await command(path + "publish", { expectedRevision: 1 });
+  const hook = await command(path + "state", { action: "activate" });
+  expect(typeof hook.secret).toBe("string");
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL + "/functions/v1/hook/" + hook.publicId;
+  const send = async (secret: string, city = "Алматы", key = "event-001") => {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": key, "X-FlowForge-Secret": secret },
+      body: JSON.stringify({ id: "O-1", city }),
+    });
+    return { status: r.status, body: await r.json() };
+  };
+  const results = await Promise.all(Array.from({ length: 20 }, () => send(hook.secret)));
+  expect(results.map((r) => r.status)).toEqual(Array(20).fill(202));
+  expect(new Set(results.map((r) => r.body.executionId)).size).toBe(1);
+  expect(results.filter((r) => !r.body.duplicate)).toHaveLength(1);
+  expect((await until(results[0]!.body.executionId, "succeeded")).attempts).toHaveLength(3);
+  expect((await send(hook.secret, "Астана")).status).toBe(409);
+  const rotated = await command(path + "webhook/rotate", { confirm: true });
+  expect((await send(hook.secret)).status).toBe(404);
+  await command(path + "state", { action: "deactivate" });
+  expect((await send(rotated.secret)).status).toBe(404);
+  await command(path + "state", { action: "activate" });
+  for (let i = 0; i < 4; i++) await Promise.all(Array.from({ length: 10 }, () => send(rotated.secret)));
+  expect((await send(rotated.secret, "Алматы", "event-002")).status).toBe(429);
+});
+test("A10 · планировщик с закрытой вкладкой и три даты предпросмотра", async ({ page, context }) => {
+  test.setTimeout(145000);
+  await signIn(page);
+  const { db, create, command, details } = await api();
+  const time = new Date(Date.now() + 75000).toISOString().slice(11, 16);
+  const config = { time, timezone: "UTC", weekdays: [1, 2, 3, 4, 5, 6, 7] };
+  const { dates } = await command("schedules/preview", config);
+  expect(dates).toHaveLength(3);
+  const path = await create({
+    schemaVersion: 1,
+    nodes: [
+      { ...filter.nodes[0], type: "schedule", config },
+      { ...filter.nodes[2], config: { message: "Сводка {{input.timezone}}" } },
+    ],
+    edges: [{ id: "e", from: "start", to: "done", port: "next" }],
+  });
+  await page.goto("/" + path.slice(0, -1));
+  await page.getByTestId("node-start").click();
+  await page.getByRole("button", { name: "Ближайшие запуски" }).click();
+  await expect(page.getByLabel("Параметры").locator("time")).toHaveCount(3);
+  await command(path + "publish", { expectedRevision: 1 });
+  await command(path + "state", { action: "activate" });
+  await page.close();
+  const runs = async () =>
+    (await db.from("executions").select("id,status").eq("workflow_id", path.split("/")[1]!).throwOnError()).data!;
+  await expect.poll(async () => (await runs())[0]?.status, { timeout: 110000, intervals: [2000] }).toBe("succeeded");
+  const records = await runs();
+  expect(records).toHaveLength(1);
+  const execution = await details(records[0]!.id);
+  expect(Date.parse((execution.trigger as { scheduledAt: string }).scheduledAt)).toBe(Date.parse(dates[0]));
+  const again = await context.newPage();
+  await again.goto("/executions/" + execution.id);
+  await expect(again.getByText("Сводка UTC")).toBeVisible();
 });
