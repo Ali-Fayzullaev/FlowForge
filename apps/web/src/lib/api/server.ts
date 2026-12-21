@@ -30,7 +30,7 @@ export class ApiError extends Error {
 export async function callApi<T>(
   path: `/${string}`,
   body: unknown,
-  options: { idempotencyKey?: string } = {},
+  options: { idempotencyKey?: string; method?: "POST" | "PATCH" } = {},
 ): Promise<T> {
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();
@@ -41,7 +41,7 @@ export async function callApi<T>(
   let response: Response;
   try {
     response = await fetch(`${env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/api${path}`, {
-      method: "POST",
+      method: options.method ?? "POST",
       headers: {
         Authorization: `Bearer ${token}`,
         apikey: env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
