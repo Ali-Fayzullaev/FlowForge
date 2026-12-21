@@ -19,7 +19,7 @@ export function manualLogExample(): WorkflowGraph {
         type: "log",
         version: 1,
         name: "Записать в журнал",
-        position: { x: 280, y: 0 },
+        position: { x: 320, y: 0 },
         config: { message: "Новая заявка {{input.id}} от {{input.name}}" },
       },
     ],

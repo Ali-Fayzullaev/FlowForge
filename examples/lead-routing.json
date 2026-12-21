@@ -6,14 +6,14 @@
       "id": "start",
       "type": "manual",
       "version": 1,
-      "position": { "x": 0, "y": 120 },
+      "position": { "x": 0, "y": 160 },
       "config": { "sample": { "id": "L-42", "name": "Алия", "budget": 120000 } }
     },
     {
       "id": "prepare",
       "type": "transform",
       "version": 1,
-      "position": { "x": 240, "y": 120 },
+      "position": { "x": 320, "y": 160 },
       "config": {
         "fields": {
           "id": "{{input.id}}",
@@ -26,21 +26,21 @@
       "id": "priority",
       "type": "if",
       "version": 1,
-      "position": { "x": 480, "y": 120 },
+      "position": { "x": 640, "y": 160 },
       "config": { "left": "{{input.budget}}", "operator": "gte", "right": 100000 }
     },
     {
       "id": "urgent",
       "type": "log",
       "version": 1,
-      "position": { "x": 720, "y": 0 },
+      "position": { "x": 960, "y": 0 },
       "config": { "message": "Срочная заявка {{input.id}} от {{input.name}}" }
     },
     {
       "id": "standard",
       "type": "log",
       "version": 1,
-      "position": { "x": 720, "y": 240 },
+      "position": { "x": 960, "y": 320 },
       "config": { "message": "Обычная заявка {{input.id}}" }
     }
   ],
