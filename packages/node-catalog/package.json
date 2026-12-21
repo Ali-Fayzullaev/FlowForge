@@ -1,0 +1,23 @@
+{
+  "name": "@flowforge/node-catalog",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Каталог блоков FlowForge: описания, порты, схемы настроек и примеры. Без секретов и сетевого кода.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@flowforge/contracts": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

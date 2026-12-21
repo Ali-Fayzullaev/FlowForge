@@ -1,0 +1,28 @@
+import type { NodeType } from "@flowforge/contracts";
+import { logNode } from "./log.ts";
+import { manualNode } from "./manual.ts";
+import type { NodeDescriptor } from "./types.ts";
+
+export type { NodeCategory, NodeDescriptor } from "./types.ts";
+export { manualConfigSchema, manualNode, type ManualConfig } from "./manual.ts";
+export { LOG_MESSAGE_MAX, logConfigSchema, logNode, type LogConfig } from "./log.ts";
+
+/**
+ * Реализованные типы блоков. Тип появляется здесь вместе с исполнителем
+ * и тестами — интерфейс не показывает блоки, которые не умеют работать.
+ */
+export const NODE_CATALOG: Partial<Record<NodeType, NodeDescriptor<never>>> = {
+  manual: manualNode as NodeDescriptor<never>,
+  log: logNode as NodeDescriptor<never>,
+};
+
+export function getNodeDescriptor(type: NodeType, version?: number): NodeDescriptor | undefined {
+  const descriptor = NODE_CATALOG[type] as NodeDescriptor | undefined;
+  if (!descriptor) return undefined;
+  if (version !== undefined && descriptor.version !== version) return undefined;
+  return descriptor;
+}
+
+export function listNodeDescriptors(): NodeDescriptor[] {
+  return Object.values(NODE_CATALOG) as NodeDescriptor[];
+}
