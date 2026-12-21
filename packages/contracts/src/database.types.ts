@@ -353,6 +353,16 @@ export type Database = {
         Args: { p_actor_id: string; p_expected_revision: number; p_workflow_id: string };
         Returns: Json;
       };
+      api_save_draft: {
+        Args: {
+          p_actor_id: string;
+          p_expected_revision: number;
+          p_graph?: Json;
+          p_name?: string;
+          p_workflow_id: string;
+        };
+        Returns: Json;
+      };
       api_set_workflow_state: { Args: { p_action: string; p_actor_id: string; p_workflow_id: string }; Returns: Json };
       api_start_execution: {
         Args: { p_actor_id: string; p_idempotency_key: string; p_input: Json; p_workflow_id: string };
