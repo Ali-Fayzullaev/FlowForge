@@ -422,6 +422,7 @@ export type Database = {
         Returns: Json;
       };
       complete_setup: { Args: { p_display_name: string; p_timezone: string }; Returns: Json };
+      dashboard_stats: { Args: { p_workspace_id: string }; Returns: Json };
       get_execution_details: { Args: { p_execution_id: string }; Returns: Json };
       get_session_context: { Args: Record<PropertyKey, never>; Returns: Json };
       hook_accept: {
