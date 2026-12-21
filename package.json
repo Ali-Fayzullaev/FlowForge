@@ -1,0 +1,33 @@
+{
+  "name": "flowforge",
+  "private": true,
+  "description": "FlowForge — платформа визуальной автоматизации бизнес-процессов",
+  "packageManager": "pnpm@10.11.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @flowforge/web dev",
+    "build": "pnpm --filter @flowforge/web build",
+    "lint": "pnpm -r --parallel lint",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "test": "pnpm -r test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+    "setup:local": "node scripts/setup-local.mjs",
+    "owner:init": "node scripts/owner-init.mjs",
+    "owner:reset-password": "node scripts/owner-reset-password.mjs",
+    "stop:local": "supabase stop",
+    "db:test": "supabase test db",
+    "db:types": "node scripts/gen-types.mjs",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@supabase/supabase-js": "2.121.0",
+    "prettier": "^3.6.2",
+    "supabase": "3.7.0",
+    "typescript": "6.0.3"
+  }
+}
