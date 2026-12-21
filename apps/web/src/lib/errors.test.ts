@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { describeDbError, safeNextPath, zodErrorState } from "./errors";
+import { describeDbError, formValues, safeNextPath, zodErrorState } from "./errors";
 
 describe("describeDbError", () => {
   it("берёт текст из detail для кодов приложения", () => {
@@ -35,6 +35,17 @@ describe("safeNextPath", () => {
     [null, "/dashboard"],
   ])("%j → %s", (input, expected) => {
     expect(safeNextPath(input)).toBe(expected);
+  });
+});
+
+describe("formValues", () => {
+  it("сохраняет текстовые поля и никогда не возвращает пароли", () => {
+    const data = new FormData();
+    data.set("email", "owner@flowforge.test");
+    data.set("password", "secret");
+    data.set("currentPassword", "secret");
+    data.set("$ACTION_ID_1", "x");
+    expect(formValues(data)).toEqual({ email: "owner@flowforge.test" });
   });
 });
 

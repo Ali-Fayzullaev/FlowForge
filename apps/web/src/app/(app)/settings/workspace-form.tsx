@@ -37,7 +37,7 @@ export function WorkspaceForm({
       <input type="hidden" name="workspaceId" value={workspace.id} />
       <fieldset disabled={!canManage} className="grid gap-5 disabled:opacity-70">
         <FormField label="Название" error={state.fieldErrors?.name}>
-          {(field) => <Input {...field} name="name" defaultValue={workspace.name} maxLength={80} className="h-9" />}
+          {(field) => <Input {...field} name="name" defaultValue={state.values?.name ?? workspace.name} maxLength={80} className="h-9" />}
         </FormField>
         <FormField label="Часовой пояс по умолчанию" error={state.fieldErrors?.timezone}>
           {(field) => (
@@ -45,7 +45,7 @@ export function WorkspaceForm({
               id={field.id}
               name="timezone"
               options={timezones}
-              defaultValue={workspace.timezone}
+              defaultValue={state.values?.timezone ?? workspace.timezone}
               invalid={field["aria-invalid"]}
               describedBy={field["aria-describedby"]}
             />
@@ -55,7 +55,7 @@ export function WorkspaceForm({
           <Label id="retention-label">Срок хранения истории</Label>
           <RadioGroup
             name="retentionDays"
-            defaultValue={String(workspace.retentionDays)}
+            defaultValue={state.values?.retentionDays ?? String(workspace.retentionDays)}
             aria-labelledby="retention-label"
             className="flex flex-wrap gap-2"
           >

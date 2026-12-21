@@ -11,7 +11,7 @@ import {
 } from "@flowforge/contracts";
 import { getPublicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
-import { dbErrorState, zodErrorState, type FormState } from "@/lib/errors";
+import { dbErrorState, formValues, zodErrorState, type FormState } from "@/lib/errors";
 
 /** Первичная настройка после первого входа: имя и часовой пояс. */
 export async function completeSetup(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -19,14 +19,14 @@ export async function completeSetup(_prev: FormState, formData: FormData): Promi
     displayName: formData.get("displayName"),
     timezone: formData.get("timezone"),
   });
-  if (!parsed.success) return zodErrorState(parsed.error);
+  if (!parsed.success) return { ...zodErrorState(parsed.error), values: formValues(formData) };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("complete_setup", {
     p_display_name: parsed.data.displayName,
     p_timezone: parsed.data.timezone,
   });
-  if (error) return dbErrorState(error);
+  if (error) return { ...dbErrorState(error), values: formValues(formData) };
 
   redirect("/dashboard");
 }
@@ -36,14 +36,14 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
     displayName: formData.get("displayName"),
     timezone: formData.get("timezone"),
   });
-  if (!parsed.success) return zodErrorState(parsed.error);
+  if (!parsed.success) return { ...zodErrorState(parsed.error), values: formValues(formData) };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("update_settings", {
     p_display_name: parsed.data.displayName,
     p_timezone: parsed.data.timezone,
   });
-  if (error) return dbErrorState(error);
+  if (error) return { ...dbErrorState(error), values: formValues(formData) };
 
   revalidatePath("/", "layout");
   return { status: "success", message: "Профиль сохранён." };
@@ -57,7 +57,7 @@ export async function updateWorkspace(_prev: FormState, formData: FormData): Pro
     retentionDays: formData.get("retentionDays"),
     storePayloads: formData.get("storePayloads") === "on",
   });
-  if (!parsed.success) return zodErrorState(parsed.error);
+  if (!parsed.success) return { ...zodErrorState(parsed.error), values: formValues(formData) };
 
   // Роль Owner или Admin проверяет функция БД — интерфейсу не доверяем.
   const supabase = await createClient();
@@ -68,7 +68,7 @@ export async function updateWorkspace(_prev: FormState, formData: FormData): Pro
     p_retention_days: parsed.data.retentionDays,
     p_store_payloads: parsed.data.storePayloads,
   });
-  if (error) return dbErrorState(error);
+  if (error) return { ...dbErrorState(error), values: formValues(formData) };
 
   revalidatePath("/", "layout");
   return { status: "success", message: "Настройки пространства сохранены." };
@@ -85,7 +85,7 @@ export async function changePassword(_prev: FormState, formData: FormData): Prom
     newPassword: formData.get("newPassword"),
     confirmPassword: formData.get("confirmPassword"),
   });
-  if (!parsed.success) return zodErrorState(parsed.error);
+  if (!parsed.success) return { ...zodErrorState(parsed.error), values: formValues(formData) };
 
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();

@@ -6,6 +6,11 @@ export type FormState = {
   status: "idle" | "success" | "error";
   message?: string;
   fieldErrors?: Partial<Record<string, string>>;
+  /**
+   * Введённые значения (без паролей). React сбрасывает форму после действия,
+   * поэтому поля берут defaultValue отсюда и не теряют ввод при ошибке.
+   */
+  values?: Record<string, string>;
 };
 
 export const initialFormState: FormState = { status: "idle" };
@@ -43,6 +48,15 @@ export function dbErrorState(error: DbError): FormState {
 }
 
 /** Ошибки Zod по полям формы: первое сообщение для каждого поля. */
+/** Текстовые поля формы, кроме паролей, для повторного показа после ошибки. */
+export function formValues(formData: FormData): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const [key, value] of formData.entries()) {
+    if (typeof value === "string" && !/password/i.test(key) && !key.startsWith("$")) values[key] = value;
+  }
+  return values;
+}
+
 export function zodErrorState(error: z.ZodError, message = "Проверьте выделенные поля."): FormState {
   const fieldErrors: Record<string, string> = {};
   for (const issue of error.issues) {
