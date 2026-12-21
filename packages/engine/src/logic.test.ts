@@ -61,3 +61,10 @@ it("preserves delay input", async () =>
     delaySeconds: 3600,
     output: { x: 1 },
   }));
+
+it("A18 allows only fixed methods and paths", async () => {
+  for (const path of ["https://example.org", "//localhost", "/../user", "/user?token=1"])
+    await expect(run("http", { path, service: "github", method: "GET" })).rejects.toMatchObject({
+      code: "CONFIG_INVALID",
+    });
+});

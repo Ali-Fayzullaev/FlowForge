@@ -99,7 +99,7 @@ async function api() {
   }
   async function until(id: string, status: string) {
     await expect
-      .poll(async () => (await details(id)).status, { timeout: 30000, intervals: [250, 500, 1000] })
+      .poll(async () => (await details(id)).status, { timeout: 65000, intervals: [250, 500, 1000] })
       .toBe(status);
     return details(id);
   }
@@ -227,4 +227,63 @@ test("A10 · планировщик с закрытой вкладкой и тр
   const again = await context.newPage();
   await again.goto("/executions/" + execution.id);
   await expect(again.getByText("Сводка UTC")).toBeVisible();
+});
+
+test("A12, A13, A18 · ответы HTTP и потеря подтверждения", async () => {
+  const { command, create, until } = await api();
+  async function run(path: string, status: string, method = "GET") {
+    const graph = {
+      schemaVersion: 1,
+      nodes: [
+        filter.nodes[0],
+        { ...filter.nodes[1], type: "http", config: { method, path, service: "receiver", params: {}, body: {} } },
+      ],
+      edges: [filter.edges[0]],
+    };
+    const base = await create(graph);
+    await command(base + "publish", { expectedRevision: 1 });
+    await command(base + "state", { action: "activate" });
+    const ex = await command(base + "run", { input: {} });
+    return until(ex.executionId, status);
+  }
+  const [ok, bad, large, redirect, post, rate] = await Promise.all([
+    run("/retry", "succeeded"),
+    run("/reject", "failed"),
+    run("/large", "failed"),
+    run("/redirect", "failed"),
+    run("/lost", "uncertain", "POST"),
+    run("/limit", "succeeded"),
+  ]);
+  expect(ok.attempts.slice(1).map((a) => a.errorCode)).toEqual(["HTTP_503", "HTTP_503", null]);
+  expect(bad.attempts).toHaveLength(2);
+  expect(bad.errorCode).toBe("HTTP_400");
+  expect(large.errorCode).toBe("OUTPUT_TOO_LARGE");
+  expect(redirect.errorCode).toBe("REDIRECT_BLOCKED");
+  expect(post.attempts).toHaveLength(2);
+  expect(rate.attempts[1]?.errorCode).toBe("HTTP_429");
+});
+test("A17, A19 · Vault и имитации без отправок", async () => {
+  const { command, create, until } = await api();
+  const workspaceId = process.env.E2E_WORKSPACE;
+  const secret = crypto.randomUUID();
+  const connection = await command("credentials", { workspaceId, provider: "telegram", name: "Тест", secret });
+  expect(JSON.stringify(connection)).not.toContain(secret);
+  const base = await create({
+    schemaVersion: 1,
+    nodes: [
+      filter.nodes[0],
+      { ...filter.nodes[1], type: "http", config: { service: "github", method: "GET", path: "/user" } },
+      {
+        ...filter.nodes[2],
+        type: "telegram",
+        config: { credentialId: connection.id, chatId: "@example", text: "Проверка {{trigger.id}}" },
+      },
+    ],
+    edges: [filter.edges[0], { ...filter.edges[1], port: "next" }],
+  });
+  const { executionId } = await command(base + "test", { expectedRevision: 1, input: { id: 42 } });
+  const result = await until(executionId, "succeeded");
+  expect(result.attempts.slice(1).every((a) => a.note?.simulated)).toBe(true);
+  expect(result.attempts[2]?.output).toMatchObject({ text: "Проверка 42" });
+  expect(JSON.stringify(result)).not.toContain(secret);
 });

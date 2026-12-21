@@ -10,6 +10,7 @@
 
 import { workflowGraphSchema, type WorkflowGraph } from "@flowforge/contracts";
 import { executeNode, findNode, isEngineError, nextNodeId } from "@flowforge/engine";
+import { deliver, DeliveryError } from "../_shared/network.ts";
 import { asJson } from "../_shared/http.ts";
 import { adminClient, type Db } from "../_shared/supabase.ts";
 
@@ -19,6 +20,8 @@ const BUDGET_MS = 25_000;
 const MIN_REMAINING_MS = 12_000;
 
 type Job = {
+  attemptNo: number;
+  mode: "test" | "production";
   messageId: number;
   executionId: string;
   attemptId: string;
@@ -50,7 +53,9 @@ async function runJob(db: Db, job: Job): Promise<void> {
     input = incoming ? job.outputs[incoming.from] : job.trigger;
     const steps = Object.fromEntries(Object.entries(job.outputs).map(([id, output]) => [id, { output }]));
 
-    const step = await executeNode({ node, scope: { trigger: job.trigger, input, steps } });
+    let step = await executeNode({ node, scope: { trigger: job.trigger, input, steps } });
+    if (job.mode === "production" && (node.type === "http" || node.type === "telegram"))
+      step = await deliver(db, job, node.config, step);
     result = {
       status: "succeeded",
       port: step.port,
@@ -61,13 +66,28 @@ async function runJob(db: Db, job: Job): Promise<void> {
       nextNodeId: nextNodeId(graph, node.id, step.port),
     };
   } catch (error) {
-    const stepError: StepError = isEngineError(error)
-      ? error.toJSON()
-      : { code: "INTERNAL", message: "Исполнитель не смог выполнить шаг." };
-    if (!isEngineError(error)) {
-      console.error(JSON.stringify({ executionId: job.executionId, nodeId: job.nodeId, error: String(error) }));
+    if (error instanceof DeliveryError) {
+      result = {
+        status: error.uncertain ? "uncertain" : "failed",
+        input,
+        retryable: error.retryable,
+        retryAfter: error.retryAfter,
+        error: {
+          code: error.code,
+          message: error.uncertain
+            ? "Проверьте результат у получателя. Запрос не будет повторён."
+            : "Ошибка запроса · " + error.code,
+        },
+      };
+    } else {
+      const stepError: StepError = isEngineError(error)
+        ? error.toJSON()
+        : { code: "INTERNAL", message: "Исполнитель не смог выполнить шаг." };
+      if (!isEngineError(error)) {
+        console.error(JSON.stringify({ executionId: job.executionId, nodeId: job.nodeId, error: "INTERNAL" }));
+      }
+      result = { status: "failed", input, error: stepError };
     }
-    result = { status: "failed", input, error: stepError };
   }
 
   const { data, error } = await db.rpc("runner_finish_step", {

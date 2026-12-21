@@ -8,6 +8,8 @@ import {
 } from "@flowforge/contracts";
 import { matches, resolve } from "./condition.ts";
 import {
+  httpSchema,
+  telegramSchema,
   transformSchema,
   delaySchema,
   LOG_MESSAGE_MAX,
@@ -51,6 +53,34 @@ const handlers: Partial<Record<NodeType, Handler>> = {
   schedule: ({ scope }) => ({ output: scope.trigger, port: "next" }),
   manual: ({ scope }) => ({ output: scope.trigger, port: "next" }),
 
+  telegram: ({ node, scope }) => {
+    const { chatId, text } = telegramSchema.parse(node.config);
+    const message = asText(renderTemplate(text, scope));
+    if (!message.trim() || message.length > 4096)
+      throw new EngineError("CONFIG_INVALID", "Длина сообщения должна быть от 1 до 4096 символов.");
+    return {
+      port: "next",
+      output: { simulated: true, chatId, text: message },
+      details: { message: "Тестовое сообщение, отправки не было", simulated: true },
+    };
+  },
+  http: ({ node, scope }) => {
+    const { service, method, path, params, body } = httpSchema.parse(node.config);
+    const map = (obj: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, resolve(v, scope)]));
+    return {
+      port: "next",
+      output: {
+        simulated: true,
+        service,
+        method,
+        path,
+        params: map(params),
+        body: method === "POST" ? map(body) : null,
+      },
+      details: { message: "Тестовый HTTP-запрос, отправки не было", simulated: true },
+    };
+  },
   transform: ({ node, scope }) => {
     const { fields } = transformSchema.parse(node.config);
     const output: Record<string, unknown> = {};

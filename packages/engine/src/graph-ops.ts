@@ -98,7 +98,13 @@ export function exportGraph(graph: WorkflowGraph, name: string): WorkflowGraph {
       version: n.version,
       ...(n.name ? { name: n.name } : {}),
       position: { x: Math.round(n.position.x), y: Math.round(n.position.y) },
-      config: cloneJson(n.config),
+      config: JSON.parse(
+        JSON.stringify(n.config, (key, value) =>
+          /^(credentialId|authorization|token|secret|password|cookie|api[_-]?key|webhookUrl)$/i.test(key)
+            ? undefined
+            : value,
+        ),
+      ) as Record<string, unknown>,
     })),
     edges: graph.edges.map((e) => ({ id: e.id, from: e.from, port: e.port, to: e.to })),
   };

@@ -5,6 +5,42 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      credentials: {
+        Row: {
+          enabled: boolean;
+          id: string;
+          last_checked_at: string | null;
+          name: string;
+          provider: string;
+          workspace_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          enabled?: boolean;
+          id?: string;
+          last_checked_at?: string | null;
+          name: string;
+          provider: string;
+          workspace_id: string;
+        };
+        Update: {
+          enabled?: boolean;
+          id?: string;
+          last_checked_at?: string | null;
+          name?: string;
+          provider?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "credentials_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       executions: {
         Row: {
           created_at: string;
@@ -127,6 +163,7 @@ export type Database = {
           seq: number;
           started_at: string;
           status: Database["public"]["Enums"]["attempt_status"];
+          unsafe: boolean;
           workspace_id: string;
         };
         ComputedFields: never;
@@ -143,6 +180,7 @@ export type Database = {
           seq: number;
           started_at?: string;
           status?: Database["public"]["Enums"]["attempt_status"];
+          unsafe?: boolean;
           workspace_id: string;
         };
         Update: {
@@ -158,6 +196,7 @@ export type Database = {
           seq?: number;
           started_at?: string;
           status?: Database["public"]["Enums"]["attempt_status"];
+          unsafe?: boolean;
           workspace_id?: string;
         };
         Relationships: [
@@ -353,6 +392,10 @@ export type Database = {
         Args: { p_actor_id: string; p_graph: Json; p_name: string; p_workspace_id: string };
         Returns: Json;
       };
+      api_credential: {
+        Args: { p_action: string; p_actor_id: string; p_params: Json; p_workspace_id: string };
+        Returns: Json;
+      };
       api_publish_workflow: {
         Args: { p_actor_id: string; p_expected_revision: number; p_workflow_id: string };
         Returns: Json;
@@ -393,6 +436,7 @@ export type Database = {
         }[];
       };
       runner_claim_batch: { Args: { p_limit?: number; p_runner_key: string }; Returns: Json };
+      runner_credential: { Args: { p_attempt: string; p_lease: string }; Returns: string };
       runner_finish_step: {
         Args: { p_attempt_id: string; p_lease_token: string; p_message_id: number; p_result: Json };
         Returns: Json;

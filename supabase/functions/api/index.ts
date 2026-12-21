@@ -13,6 +13,7 @@ import {
   MAX_PAYLOAD_BYTES,
   jsonByteLength,
 } from "@flowforge/contracts";
+import { checkCredential } from "../_shared/network.ts";
 import { scheduleSchema } from "@flowforge/node-catalog";
 import { validateGraph } from "@flowforge/engine";
 import { z } from "zod";
@@ -240,7 +241,54 @@ const rotate: Handler = async ({ req, admin, userId }, { id }) => {
   if (error) throw fromDbError(error);
   return json(data);
 };
+const credentials: Handler = async ({ admin, req, userId }, { id, op }) => {
+  const common = z.object({ workspaceId: uuid });
+  const secret = z
+    .string()
+    .min(1)
+    .max(4096)
+    .regex(/^[!-~]+$/);
+  const name = z.string().trim().min(1).max(80);
+  const body = await readJson(req);
+  const action = !id ? "create" : (op ?? (req.method === "DELETE" ? "delete" : "update"));
+  const payload =
+    action === "create"
+      ? parse(common.extend({ name, provider: z.enum(["github", "telegram"]), secret }), body)
+      : action === "update"
+        ? parse(
+            common.extend({ name: name.optional(), secret: secret.optional(), enabled: z.boolean().optional() }),
+            body,
+          )
+        : parse(common, body);
+  if (!["create", "check", "update", "delete", "dependencies"].includes(action)) throw new HttpError("NOT_FOUND");
+  const rpc = async (task: string) => {
+    const { data, error } = await admin.rpc("api_credential", {
+      p_actor_id: userId,
+      p_workspace_id: payload.workspaceId,
+      p_action: task,
+      p_params: asJson({ ...payload, id: id ? parse(uuid, id) : undefined }),
+    });
+    if (error) throw fromDbError(error);
+    return data;
+  };
+  const result = await rpc(action);
+  if (action === "check") {
+    const { provider, value } = parse(z.object({ provider: z.string(), value: z.string() }), result);
+    try {
+      await checkCredential(provider, value);
+    } catch {
+      throw new HttpError("CONFLICT", "Не удалось подтвердить подключение. Проверьте токен и доступность сервиса.");
+    }
+    return json(await rpc("checked"));
+  }
+  if (action === "delete") return new Response(null, { status: 204, headers: CORS_HEADERS });
+  return json(result, action === "create" ? 201 : 200);
+};
 const routes: { method: string; pattern: URLPattern; handler: Handler }[] = [
+  { method: "POST", pattern: new URLPattern({ pathname: "*/api/credentials" }), handler: credentials },
+  { method: "POST", pattern: new URLPattern({ pathname: "*/api/credentials/:id/:op" }), handler: credentials },
+  { method: "PATCH", pattern: new URLPattern({ pathname: "*/api/credentials/:id" }), handler: credentials },
+  { method: "DELETE", pattern: new URLPattern({ pathname: "*/api/credentials/:id" }), handler: credentials },
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/schedules/preview" }), handler: preview },
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/webhook/rotate" }), handler: rotate },
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/test" }), handler: testWorkflow },
@@ -276,7 +324,7 @@ Deno.serve(async (req) => {
     return await match.route.handler({ req, userId, token, admin }, params);
   } catch (error) {
     if (error instanceof HttpError) return errorResponse(error, requestId);
-    console.error(JSON.stringify({ requestId, error: error instanceof Error ? error.message : String(error) }));
+    console.error(JSON.stringify({ requestId, error: "INTERNAL" }));
     return errorResponse(new HttpError("INTERNAL"), requestId);
   }
 });

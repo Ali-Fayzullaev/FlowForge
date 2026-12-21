@@ -136,3 +136,62 @@ export const webhookNode: NodeDescriptor = {
   configSchema: z.strictObject({}),
   defaultConfig: {},
 };
+
+const binding = { credentialId: z.uuid().optional(), credentialName: z.string().max(80).optional() };
+export const endpoints = {
+  github: { "GET /user": "Профиль", "GET /user/repos": "Репозитории", "POST /markdown": "Markdown" },
+  receiver: {
+    "GET /ok": "Ответ 200",
+    "GET /retry": "503 → 503 → 200",
+    "GET /reject": "Ошибка 400",
+    "GET /limit": "Ошибка 429",
+    "GET /large": "Большой ответ",
+    "GET /redirect": "Перенаправление",
+    "GET /timeout": "Тайм-аут",
+    "POST /ok": "Принять JSON",
+    "POST /lost": "Потеря ответа",
+  },
+};
+export const httpSchema = z
+  .strictObject({
+    ...binding,
+    service: z.enum(["github", "receiver"]),
+    method: z.enum(["GET", "POST"]),
+    path: z.string(),
+    params: z.record(z.string(), z.string()).default({}),
+    body: z.record(z.string(), scalar).default({}),
+  })
+  .refine((c) => Object.hasOwn(endpoints[c.service], c.method + " " + c.path), {
+    path: ["path"],
+    error: "Выберите разрешённый путь.",
+  })
+  .refine((c) => c.service !== "receiver" || !c.credentialId, {
+    path: ["credentialId"],
+    error: "Приёмник работает без подключения.",
+  });
+export const telegramSchema = z.strictObject({
+  ...binding,
+  chatId: z.string().regex(/^(?:-?\d{1,20}|@[A-Za-z0-9_]{5,32})$/, "Укажите ID чата или имя канала."),
+  text: z.string().trim().min(1, "Введите сообщение.").max(4096),
+});
+const external = { ...base, category: "action", effect: "external" } as const;
+export const httpNode: NodeDescriptor<z.infer<typeof httpSchema>> = {
+  ...external,
+  type: "http",
+  label: "HTTP-запрос",
+  icon: "Globe",
+  description: "GET или POST к сервису",
+  configSchema: httpSchema,
+  defaultConfig: { service: "github", method: "GET", path: "/user", params: {}, body: {} },
+};
+export const telegramNode: NodeDescriptor<z.infer<typeof telegramSchema>> = {
+  ...external,
+  type: "telegram",
+  label: "Telegram",
+  icon: "Send",
+  description: "Сообщение в чат",
+  configSchema: telegramSchema,
+  defaultConfig: { chatId: "@example", text: "Заказ {{input.id}}" },
+  templateFields: ["text"],
+  fields: [{ key: "text", kind: "template", multiline: true, label: "Текст сообщения", maxLength: 4096 }],
+};
