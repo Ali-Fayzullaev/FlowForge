@@ -20,4 +20,12 @@ export const manualNode: NodeDescriptor<ManualConfig> = {
   sampleInput: { id: "L-42", name: "Алия", budget: 120000 },
   effect: "none",
   templateFields: [],
+  fields: [
+    {
+      key: "sample",
+      kind: "json",
+      label: "Пример входных данных",
+      hint: "JSON-объект. Подставляется в форму запуска и подсказывает поля следующим блокам.",
+    },
+  ],
 };

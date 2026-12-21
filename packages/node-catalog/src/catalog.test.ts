@@ -10,6 +10,10 @@ describe("каталог блоков", () => {
       for (const port of d.outputs) expect(d.outputLabels[port]).toBeTruthy();
       expect(d.configSchema.safeParse(d.defaultConfig).success).toBe(true);
       for (const field of d.templateFields) expect(Object.keys(d.defaultConfig as object)).toContain(field);
+      for (const field of d.fields) expect(Object.keys(d.defaultConfig as object)).toContain(field.key);
+      for (const field of d.templateFields) {
+        expect(d.fields.find((f) => f.key === field)?.kind).toBe("template");
+      }
     }
   });
 

@@ -3,7 +3,7 @@ import { logNode } from "./log.ts";
 import { manualNode } from "./manual.ts";
 import type { NodeDescriptor } from "./types.ts";
 
-export type { NodeCategory, NodeDescriptor } from "./types.ts";
+export { NODE_CATEGORY_LABELS, type ConfigField, type NodeCategory, type NodeDescriptor } from "./types.ts";
 export { manualConfigSchema, manualNode, type ManualConfig } from "./manual.ts";
 export { LOG_MESSAGE_MAX, logConfigSchema, logNode, type LogConfig } from "./log.ts";
 

@@ -26,4 +26,15 @@ export const logNode: NodeDescriptor<LogConfig> = {
   sampleInput: { id: "L-42" },
   effect: "none",
   templateFields: ["message"],
+  fields: [
+    {
+      key: "message",
+      kind: "template",
+      label: "Сообщение",
+      multiline: true,
+      maxLength: LOG_MESSAGE_MAX,
+      placeholder: "Новая заявка {{input.id}}",
+      hint: "Поля подставляются выражениями: {{input.id}}, {{trigger.name}}, {{steps.<id>.output.поле}}.",
+    },
+  ],
 };
