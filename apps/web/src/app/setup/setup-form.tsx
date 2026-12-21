@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useSyncExternalStore } from "react";
 import { FormField } from "@/components/forms/form-field";
 import { FormMessage } from "@/components/forms/form-message";
 import { SubmitButton } from "@/components/forms/submit-button";
@@ -11,11 +11,16 @@ import { initialFormState } from "@/lib/errors";
 
 export function SetupForm({ timezones, defaultName }: { timezones: TimezoneOption[]; defaultName: string }) {
   const [state, action] = useActionState(completeSetup, initialFormState);
-  // Часовой пояс браузера — разумное значение по умолчанию.
-  const [browserZone] = useState(() => {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return timezones.some((t) => t.name === zone) ? zone : "UTC";
-  });
+  // Часовой пояс браузера известен только на клиенте. На сервере — UTC,
+  // после гидратации выбор пересоздаётся с зоной пользователя.
+  const browserZone = useSyncExternalStore(
+    subscribeNever,
+    () => {
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      return timezones.some((t) => t.name === zone) ? zone : "UTC";
+    },
+    () => "UTC",
+  );
 
   return (
     <form action={action} className="mt-6 grid gap-4" noValidate>
@@ -24,7 +29,7 @@ export function SetupForm({ timezones, defaultName }: { timezones: TimezoneOptio
           <Input
             {...field}
             name="displayName"
-            defaultValue={defaultName}
+            defaultValue={state.values?.displayName ?? defaultName}
             autoComplete="name"
             placeholder="Например, Алия"
             maxLength={80}
@@ -36,10 +41,11 @@ export function SetupForm({ timezones, defaultName }: { timezones: TimezoneOptio
       <FormField label="Часовой пояс" hint="Определён по настройкам браузера." error={state.fieldErrors?.timezone}>
         {(field) => (
           <TimezonePicker
+            key={browserZone}
             id={field.id}
             name="timezone"
             options={timezones}
-            defaultValue={browserZone}
+            defaultValue={state.values?.timezone ?? browserZone}
             invalid={field["aria-invalid"]}
             describedBy={field["aria-describedby"]}
           />
@@ -52,3 +58,5 @@ export function SetupForm({ timezones, defaultName }: { timezones: TimezoneOptio
     </form>
   );
 }
+
+const subscribeNever = () => () => {};

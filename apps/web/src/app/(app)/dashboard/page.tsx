@@ -1,7 +1,9 @@
 import { ArchiveIcon, Clock3Icon, GlobeIcon, ShieldCheckIcon, WorkflowIcon } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { ROLE_LABELS } from "@flowforge/contracts";
+import { PageSkeleton } from "@/components/app-shell/shell-skeleton";
 import { PageHeader } from "@/components/states/page-header";
 import { EmptyState } from "@/components/states/empty-state";
 import { Button } from "@/components/ui/button";
@@ -11,7 +13,15 @@ import { greeting } from "@/lib/format";
 export const metadata: Metadata = { title: "Обзор" };
 
 /** /dashboard — сводка пространства. Статистика запусков появится вместе с движком. */
-export default async function DashboardPage() {
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <DashboardContent />
+    </Suspense>
+  );
+}
+
+async function DashboardContent() {
   const session = await requireSession();
   const { workspace } = session;
   const timezone = session.timezone ?? workspace.timezone;
@@ -25,7 +35,7 @@ export default async function DashboardPage() {
 
       <section aria-label="Параметры пространства" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Fact icon={ShieldCheckIcon} label="Ваша роль" value={ROLE_LABELS[workspace.role]} />
-        <Fact icon={GlobeIcon} label="Часовой пояс" value={workspace.timezone.replaceAll("_", " ")} />
+        <Fact icon={GlobeIcon} label="Часовой пояс" value={workspace.timezone.replaceAll("_", " ").replace("/", " / ")} />
         <Fact icon={Clock3Icon} label="История запусков" value={`${workspace.retentionDays} ${pluralDays(workspace.retentionDays)}`} />
         <Fact
           icon={ArchiveIcon}
