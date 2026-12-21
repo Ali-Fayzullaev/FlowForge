@@ -16,6 +16,10 @@ export type WorkflowSummary = {
   triggerType: string | null;
   versionNumber: number | null;
   updatedAt: string;
+  revision: number;
+  archivedAt: string | null;
+  /** Черновик изменён после последней публикации. */
+  hasDraftChanges: boolean;
 };
 
 export type ExecutionRow = {
@@ -31,36 +35,58 @@ export type ExecutionRow = {
 };
 
 export type WorkflowView = WorkflowSummary & {
-  revision: number;
-  archivedAt: string | null;
+  /** Опубликованная схема, а если публикаций не было — черновик. */
   graph: WorkflowGraph | null;
+  /** Черновик для редактора. */
+  draftGraph: WorkflowGraph | null;
 };
 
 function failure(what: string, cause: unknown): Error {
   return new Error(`Не удалось загрузить ${what}.`, { cause });
 }
 
-/** Процессы пространства (без архивных), свежие сверху. Доступ ограничивает RLS. */
-export async function listWorkflows(workspaceId: string): Promise<WorkflowSummary[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("workflows")
-    .select(
-      "id, name, is_active, trigger_type, updated_at, version:workflow_versions!workflows_published_version_fk(number)",
-    )
-    .eq("workspace_id", workspaceId)
-    .is("archived_at", null)
-    .order("updated_at", { ascending: false })
-    .limit(50);
-  if (error) throw failure("процессы", error);
-  return data.map((w) => ({
+const SUMMARY_COLUMNS =
+  "id, name, is_active, trigger_type, updated_at, revision, archived_at, version:workflow_versions!workflows_published_version_fk(number, draft_revision)";
+
+type SummaryRow = {
+  id: string;
+  name: string;
+  is_active: boolean;
+  trigger_type: string | null;
+  updated_at: string;
+  revision: number;
+  archived_at: string | null;
+  version: { number: number; draft_revision: number } | null;
+};
+
+function toSummary(w: SummaryRow): WorkflowSummary {
+  return {
     id: w.id,
     name: w.name,
     isActive: w.is_active,
     triggerType: w.trigger_type,
     versionNumber: w.version?.number ?? null,
     updatedAt: w.updated_at,
-  }));
+    revision: w.revision,
+    archivedAt: w.archived_at,
+    hasDraftChanges: w.version ? w.version.draft_revision !== w.revision : true,
+  };
+}
+
+export const WORKFLOW_LIST_LIMIT = 200;
+
+/** Процессы пространства, свежие сверху. archived — архив вместо рабочих. Доступ ограничивает RLS. */
+export async function listWorkflows(
+  workspaceId: string,
+  { archived = false, limit = WORKFLOW_LIST_LIMIT }: { archived?: boolean; limit?: number } = {},
+): Promise<WorkflowSummary[]> {
+  const supabase = await createClient();
+  const base = supabase.from("workflows").select(SUMMARY_COLUMNS).eq("workspace_id", workspaceId);
+  const { data, error } = await (archived ? base.not("archived_at", "is", null) : base.is("archived_at", null))
+    .order("updated_at", { ascending: false })
+    .limit(limit);
+  if (error) throw failure("процессы", error);
+  return (data as SummaryRow[]).map(toSummary);
 }
 
 export async function listExecutions(
@@ -100,7 +126,7 @@ export async function getWorkflow(id: string): Promise<WorkflowView | null> {
   const { data, error } = await supabase
     .from("workflows")
     .select(
-      "id, name, is_active, trigger_type, updated_at, revision, archived_at, draft_graph, version:workflow_versions!workflows_published_version_fk(number, graph)",
+      "id, name, is_active, trigger_type, updated_at, revision, archived_at, draft_graph, version:workflow_versions!workflows_published_version_fk(number, draft_revision, graph)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -110,17 +136,13 @@ export async function getWorkflow(id: string): Promise<WorkflowView | null> {
   }
   if (!data) return null;
 
-  const parsed = workflowGraphSchema.safeParse(data.version?.graph ?? data.draft_graph);
+  const draft = workflowGraphSchema.safeParse(data.draft_graph);
+  const published = data.version ? workflowGraphSchema.safeParse(data.version.graph) : null;
+  const draftGraph = draft.success ? draft.data : null;
   return {
-    id: data.id,
-    name: data.name,
-    isActive: data.is_active,
-    triggerType: data.trigger_type,
-    versionNumber: data.version?.number ?? null,
-    updatedAt: data.updated_at,
-    revision: data.revision,
-    archivedAt: data.archived_at,
-    graph: parsed.success ? parsed.data : null,
+    ...toSummary(data),
+    graph: published ? (published.success ? published.data : null) : draftGraph,
+    draftGraph,
   };
 }
 

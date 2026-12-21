@@ -5,11 +5,11 @@ import { emptyGraph, type GraphIssue, type WorkflowGraph } from "@flowforge/cont
 import { parseImportedGraph } from "@flowforge/engine";
 import { ApiError, callApi } from "@/lib/api/server";
 import { requireSession } from "@/lib/auth/session";
+import { getWorkflow } from "@/lib/data/workflows";
 
 /** Итог команды редактора. Ошибки API возвращаются значением, а не исключением. */
 export type ActionResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; code: string; message: string; issues?: GraphIssue[] };
+  { ok: true; data: T } | { ok: false; code: string; message: string; issues?: GraphIssue[] };
 
 async function run<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
   try {
@@ -52,9 +52,7 @@ export async function saveDraft(input: {
 export type PublishResult = { versionId: string; number: number; active: boolean; duplicate: boolean };
 
 export async function publishWorkflow(workflowId: string, expectedRevision: number) {
-  const result = await run(() =>
-    callApi<PublishResult>(`/workflows/${workflowId}/publish`, { expectedRevision }),
-  );
+  const result = await run(() => callApi<PublishResult>(`/workflows/${workflowId}/publish`, { expectedRevision }));
   if (result.ok) revalidatePath(`/workflows/${workflowId}`);
   return result;
 }
@@ -105,7 +103,10 @@ export async function importWorkflow(fileText: string, fileName: string) {
   }
   const parsed = parseImportedGraph(fileText);
   if (!parsed.ok) return { ok: false, code: "INVALID_GRAPH", message: parsed.message, issues: parsed.issues } as const;
-  const name = (parsed.name?.trim() || fileName.replace(/\.json$/i, "").trim() || "Импортированный процесс").slice(0, 80);
+  const name = (parsed.name?.trim() || fileName.replace(/\.json$/i, "").trim() || "Импортированный процесс").slice(
+    0,
+    80,
+  );
   return create(name, parsed.graph);
 }
 
@@ -113,4 +114,22 @@ export async function renameWorkflow(workflowId: string, expectedRevision: numbe
   const result = await saveDraft({ workflowId, expectedRevision, name });
   if (result.ok) revalidatePath("/workflows");
   return result;
+}
+
+export type DraftSnapshot = { name: string; revision: number; graph: WorkflowGraph };
+
+/** Свежий черновик для «Загрузить свежую версию» после конфликта вкладок. Чтение идёт через RLS. */
+export async function loadDraft(workflowId: string): Promise<ActionResult<DraftSnapshot>> {
+  await requireSession();
+  const workflow = await getWorkflow(workflowId);
+  if (!workflow?.draftGraph) return { ok: false, code: "NOT_FOUND", message: "Процесс недоступен." };
+  return { ok: true, data: { name: workflow.name, revision: workflow.revision, graph: workflow.draftGraph } };
+}
+
+/** Копия сохранённого черновика из списка процессов. */
+export async function duplicateWorkflow(workflowId: string): Promise<ActionResult<CreateResult>> {
+  await requireSession();
+  const workflow = await getWorkflow(workflowId);
+  if (!workflow?.draftGraph) return { ok: false, code: "NOT_FOUND", message: "Процесс недоступен." };
+  return createWorkflowCopy(workflow.name, workflow.draftGraph);
 }
