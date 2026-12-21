@@ -26,7 +26,10 @@ export function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
               <span aria-hidden="true" className="absolute top-1.5 bottom-1.5 -left-3 w-0.5 rounded-full bg-primary" />
             ) : null}
             <Icon
-              className={cn("size-4 text-muted-foreground transition-colors group-hover:text-foreground", active && "text-primary")}
+              className={cn(
+                "size-4 text-muted-foreground transition-colors group-hover:text-foreground",
+                active && "text-primary",
+              )}
               aria-hidden="true"
             />
             {label}

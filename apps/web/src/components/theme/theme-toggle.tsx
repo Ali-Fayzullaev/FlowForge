@@ -17,10 +17,18 @@ const subscribe = () => () => {};
 export function ThemeToggle({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme();
   // Тема известна только в браузере: до гидратации ничего не выделяем.
-  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
+  const mounted = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
 
   return (
-    <div role="radiogroup" aria-label="Тема оформления" className={cn("inline-flex rounded-lg bg-muted p-0.5", className)}>
+    <div
+      role="radiogroup"
+      aria-label="Тема оформления"
+      className={cn("inline-flex rounded-lg bg-muted p-0.5", className)}
+    >
       {OPTIONS.map(({ value, label, icon: Icon }) => {
         const active = mounted && theme === value;
         return (

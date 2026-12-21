@@ -35,8 +35,16 @@ async function DashboardContent() {
 
       <section aria-label="Параметры пространства" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Fact icon={ShieldCheckIcon} label="Ваша роль" value={ROLE_LABELS[workspace.role]} />
-        <Fact icon={GlobeIcon} label="Часовой пояс" value={workspace.timezone.replaceAll("_", " ").replace("/", " / ")} />
-        <Fact icon={Clock3Icon} label="История запусков" value={`${workspace.retentionDays} ${pluralDays(workspace.retentionDays)}`} />
+        <Fact
+          icon={GlobeIcon}
+          label="Часовой пояс"
+          value={workspace.timezone.replaceAll("_", " ").replace("/", " / ")}
+        />
+        <Fact
+          icon={Clock3Icon}
+          label="История запусков"
+          value={`${workspace.retentionDays} ${pluralDays(workspace.retentionDays)}`}
+        />
         <Fact
           icon={ArchiveIcon}
           label="Содержимое запусков"

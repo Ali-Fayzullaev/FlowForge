@@ -8,3 +8,7 @@ supabase/.temp
 supabase/.branches
 FlowForge-TZ.md
 *.sql
+apps/web/next-env.d.ts
+apps/web/AGENTS.md
+supabase/config.jsonc
+*.inc

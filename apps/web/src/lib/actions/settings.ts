@@ -114,7 +114,11 @@ export async function changePassword(_prev: FormState, formData: FormData): Prom
 
   if (error) {
     if (error.code === "weak_password") {
-      return { status: "error", fieldErrors: { newPassword: "Пароль слишком простой." }, message: "Выберите более надёжный пароль." };
+      return {
+        status: "error",
+        fieldErrors: { newPassword: "Пароль слишком простой." },
+        message: "Выберите более надёжный пароль.",
+      };
     }
     return { status: "error", message: "Не удалось сменить пароль. Повторите попытку." };
   }

@@ -18,17 +18,26 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
 
   if (error) {
     if (error.status === 429 || error.code === "over_request_rate_limit") {
-      return { status: "error", message: "Слишком много попыток входа. Подождите минуту и повторите.", values: formValues(formData) };
+      return {
+        status: "error",
+        message: "Слишком много попыток входа. Подождите минуту и повторите.",
+        values: formValues(formData),
+      };
     }
     if (error.code === "invalid_credentials" || error.status === 400) {
       return { status: "error", message: "Неверный email или пароль.", values: formValues(formData) };
     }
-    return { status: "error", message: "Сервис входа временно недоступен. Повторите попытку.", values: formValues(formData) };
+    return {
+      status: "error",
+      message: "Сервис входа временно недоступен. Повторите попытку.",
+      values: formValues(formData),
+    };
   }
 
   // Первый вход ведёт сразу на /setup, минуя каркас кабинета.
   const { data: context } = await supabase.rpc("get_session_context");
-  const onboarded = typeof context === "object" && context !== null && "onboarded" in context && context.onboarded === true;
+  const onboarded =
+    typeof context === "object" && context !== null && "onboarded" in context && context.onboarded === true;
   if (!onboarded) redirect("/setup");
 
   redirect(safeNextPath(formData.get("next")) as "/dashboard");

@@ -13,7 +13,9 @@ export function AppSidebar({ user }: { user: UserSummary }) {
         </Link>
       </div>
       <div className="flex-1 overflow-y-auto px-3 py-3">
-        <p className="mb-1.5 px-2.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Рабочее пространство</p>
+        <p className="mb-1.5 px-2.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+          Рабочее пространство
+        </p>
         <NavLinks />
       </div>
       <div className="border-t border-sidebar-border p-2">

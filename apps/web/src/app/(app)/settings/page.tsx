@@ -33,7 +33,10 @@ async function SettingsContent() {
   return (
     <>
       <div className="grid gap-6">
-        <SettingsSection title="Профиль" description="Имя видят участники пространства. Часовой пояс используется для времени в интерфейсе.">
+        <SettingsSection
+          title="Профиль"
+          description="Имя видят участники пространства. Часовой пояс используется для времени в интерфейсе."
+        >
           <ProfileForm
             email={session.email ?? ""}
             displayName={session.displayName ?? ""}

@@ -18,7 +18,17 @@ export function LoginForm() {
       <input type="hidden" name="next" value={next} />
       <FormField label="Email" error={state.fieldErrors?.email}>
         {(field) => (
-          <Input {...field} name="email" defaultValue={state.values?.email} type="email" autoComplete="email" inputMode="email" autoFocus required className="h-9" />
+          <Input
+            {...field}
+            name="email"
+            defaultValue={state.values?.email}
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            autoFocus
+            required
+            className="h-9"
+          />
         )}
       </FormField>
       <FormField label="Пароль" error={state.fieldErrors?.password}>

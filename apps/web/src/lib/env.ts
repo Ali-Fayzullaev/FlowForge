@@ -9,9 +9,11 @@ const publicEnvSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url({
     error: "NEXT_PUBLIC_SUPABASE_URL не задан. Заполните .env.local в корне репозитория (см. .env.example).",
   }),
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string({
-    error: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY не задан. Заполните .env.local в корне репозитория.",
-  }).min(20, "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY выглядит неполным."),
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z
+    .string({
+      error: "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY не задан. Заполните .env.local в корне репозитория.",
+    })
+    .min(20, "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY выглядит неполным."),
 });
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>;

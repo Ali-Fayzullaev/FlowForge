@@ -28,7 +28,14 @@ export function ProfileForm({
       </FormField>
       <FormField label="Имя" error={state.fieldErrors?.displayName}>
         {(field) => (
-          <Input {...field} name="displayName" defaultValue={state.values?.displayName ?? displayName} autoComplete="name" maxLength={80} className="h-9" />
+          <Input
+            {...field}
+            name="displayName"
+            defaultValue={state.values?.displayName ?? displayName}
+            autoComplete="name"
+            maxLength={80}
+            className="h-9"
+          />
         )}
       </FormField>
       <FormField label="Часовой пояс" error={state.fieldErrors?.timezone}>

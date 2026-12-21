@@ -78,7 +78,10 @@ test("тема переключается и сохраняется", async ({ p
   await page.getByRole("button", { name: "Войти" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
 
-  await page.getByRole("button", { name: /Меню учётной записи/ }).first().click();
+  await page
+    .getByRole("button", { name: /Меню учётной записи/ })
+    .first()
+    .click();
   await page.getByRole("radio", { name: "Тёмная тема" }).click();
   await expect(page.locator("html")).toHaveClass(/dark/);
   await page.keyboard.press("Escape");

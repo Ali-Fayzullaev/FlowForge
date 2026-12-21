@@ -21,7 +21,9 @@ describe("describeDbError", () => {
   });
 
   it("распознаёт отказ в правах", () => {
-    expect(describeDbError({ message: "permission denied for table workspaces", code: "42501" }).code).toBe("FORBIDDEN");
+    expect(describeDbError({ message: "permission denied for table workspaces", code: "42501" }).code).toBe(
+      "FORBIDDEN",
+    );
   });
 });
 

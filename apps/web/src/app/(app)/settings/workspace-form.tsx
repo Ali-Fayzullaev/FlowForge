@@ -37,7 +37,15 @@ export function WorkspaceForm({
       <input type="hidden" name="workspaceId" value={workspace.id} />
       <fieldset disabled={!canManage} className="grid gap-5 disabled:opacity-70">
         <FormField label="Название" error={state.fieldErrors?.name}>
-          {(field) => <Input {...field} name="name" defaultValue={state.values?.name ?? workspace.name} maxLength={80} className="h-9" />}
+          {(field) => (
+            <Input
+              {...field}
+              name="name"
+              defaultValue={state.values?.name ?? workspace.name}
+              maxLength={80}
+              className="h-9"
+            />
+          )}
         </FormField>
         <FormField label="Часовой пояс по умолчанию" error={state.fieldErrors?.timezone}>
           {(field) => (
@@ -79,7 +87,8 @@ export function WorkspaceForm({
           <div>
             <Label htmlFor="storePayloads">Сохранять содержимое запусков</Label>
             <p className="mt-1 text-[13px] text-muted-foreground">
-              Если выключить, после завершения останутся только статусы, время и коды ошибок. Повтор запуска будет недоступен.
+              Если выключить, после завершения останутся только статусы, время и коды ошибок. Повтор запуска будет
+              недоступен.
             </p>
           </div>
           <Switch id="storePayloads" name="storePayloads" defaultChecked={workspace.storePayloads} />
@@ -93,7 +102,9 @@ export function WorkspaceForm({
           </div>
         </>
       ) : (
-        <p className="text-[13px] text-muted-foreground">Изменять настройки пространства могут владелец и администратор.</p>
+        <p className="text-[13px] text-muted-foreground">
+          Изменять настройки пространства могут владелец и администратор.
+        </p>
       )}
     </form>
   );

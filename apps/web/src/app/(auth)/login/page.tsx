@@ -16,7 +16,10 @@ export default function LoginPage() {
         Открытой регистрации нет. Первого владельца создаёт команда{" "}
         <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">pnpm owner:init</code>, забытый
         пароль сбрасывает{" "}
-        <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">pnpm owner:reset-password</code>.
+        <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground">
+          pnpm owner:reset-password
+        </code>
+        .
       </p>
     </>
   );

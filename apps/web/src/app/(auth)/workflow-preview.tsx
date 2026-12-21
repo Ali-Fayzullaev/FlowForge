@@ -14,10 +14,34 @@ type PreviewNode = {
 
 const NODES: PreviewNode[] = [
   { x: 0, y: 190, title: "Заявка с сайта", subtitle: "Webhook", icon: PlayIcon, tone: "trigger", status: "done" },
-  { x: 240, y: 190, title: "Выбрать поля", subtitle: "id, name, budget", icon: BracesIcon, tone: "data", status: "done" },
-  { x: 480, y: 190, title: "≥ 100 000 ₸", subtitle: "Условие: бюджет", icon: GitBranchIcon, tone: "logic", status: "done" },
+  {
+    x: 240,
+    y: 190,
+    title: "Выбрать поля",
+    subtitle: "id, name, budget",
+    icon: BracesIcon,
+    tone: "data",
+    status: "done",
+  },
+  {
+    x: 480,
+    y: 190,
+    title: "≥ 100 000 ₸",
+    subtitle: "Условие: бюджет",
+    icon: GitBranchIcon,
+    tone: "logic",
+    status: "done",
+  },
   { x: 720, y: 90, title: "Срочная заявка", subtitle: "Telegram", icon: SendIcon, tone: "action", status: "done" },
-  { x: 720, y: 290, title: "Записать в журнал", subtitle: "Журнал", icon: NotebookPenIcon, tone: "action", status: "skipped" },
+  {
+    x: 720,
+    y: 290,
+    title: "Записать в журнал",
+    subtitle: "Журнал",
+    icon: NotebookPenIcon,
+    tone: "action",
+    status: "skipped",
+  },
 ];
 
 const TONES = {
@@ -31,9 +55,7 @@ const TONES = {
 export function WorkflowPreview() {
   return (
     <div className="absolute inset-0 flex flex-col justify-center">
-      <div
-        className="absolute inset-0 [background-image:radial-gradient(var(--canvas-dot)_1px,transparent_1px)] [background-size:20px_20px] opacity-70"
-      />
+      <div className="absolute inset-0 [background-image:radial-gradient(var(--canvas-dot)_1px,transparent_1px)] [background-size:20px_20px] opacity-70" />
       <div className="relative flex h-[300px] items-center justify-center xl:h-[340px] min-[1800px]:h-[400px]">
         <div className="relative h-[400px] w-[912px] shrink-0 scale-[0.56] xl:scale-[0.76] 2xl:scale-[0.84] min-[1800px]:scale-100">
           <svg className="absolute inset-0 size-full overflow-visible" fill="none">
@@ -41,8 +63,12 @@ export function WorkflowPreview() {
             <Edge d="M 432 222 L 480 222" active />
             <Edge d="M 672 222 C 700 222 692 122 720 122" active />
             <Edge d="M 672 222 C 700 222 692 322 720 322" />
-            <text x="700" y="160" className="fill-success text-[12px] font-medium">да</text>
-            <text x="700" y="292" className="fill-muted-foreground text-[12px] font-medium">нет</text>
+            <text x="700" y="160" className="fill-success text-[12px] font-medium">
+              да
+            </text>
+            <text x="700" y="292" className="fill-muted-foreground text-[12px] font-medium">
+              нет
+            </text>
           </svg>
           {NODES.map((node) => (
             <div

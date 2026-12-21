@@ -20,7 +20,9 @@ export function PasswordForm() {
   return (
     <form ref={formRef} action={action} className="grid max-w-md gap-4" noValidate>
       <FormField label="Действующий пароль" error={state.fieldErrors?.currentPassword}>
-        {(field) => <Input {...field} name="currentPassword" type="password" autoComplete="current-password" className="h-9" />}
+        {(field) => (
+          <Input {...field} name="currentPassword" type="password" autoComplete="current-password" className="h-9" />
+        )}
       </FormField>
       <FormField
         label="Новый пароль"
@@ -30,7 +32,9 @@ export function PasswordForm() {
         {(field) => <Input {...field} name="newPassword" type="password" autoComplete="new-password" className="h-9" />}
       </FormField>
       <FormField label="Повторите новый пароль" error={state.fieldErrors?.confirmPassword}>
-        {(field) => <Input {...field} name="confirmPassword" type="password" autoComplete="new-password" className="h-9" />}
+        {(field) => (
+          <Input {...field} name="confirmPassword" type="password" autoComplete="new-password" className="h-9" />
+        )}
       </FormField>
       <FormMessage state={state} />
       <div>
