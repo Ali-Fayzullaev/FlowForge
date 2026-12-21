@@ -1,6 +1,16 @@
 "use client";
 
-import { FileUpIcon, PlusIcon } from "lucide-react";
+import vip from "../../../../../examples/order-vip.json";
+import delay from "../../../../../examples/order-delay.json";
+import filter from "../../../../../examples/order-filter.json";
+import lead from "../../../../../examples/lead-routing.json";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu";
+import { LayoutTemplateIcon, FileUpIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useTransition } from "react";
 import { toast } from "sonner";
@@ -41,13 +51,31 @@ export function WorkflowCreateActions() {
         toast.error(first ? `${result.message} ${first}` : result.message);
         return;
       }
-      toast.success("Процесс импортирован как черновик");
+      toast.success("Процесс импортирован как черновик", { duration: 1500 });
       router.push(`/workflows/${result.data.id}`);
     });
   }
 
   return (
     <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" disabled={!ready}>
+            <LayoutTemplateIcon />
+            Примеры
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {[vip, filter, delay, lead].map((graph) => (
+            <DropdownMenuItem
+              key={graph.name}
+              onSelect={() => importFile(new File([JSON.stringify(graph)], "example.json"))}
+            >
+              {graph.name}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <input
         ref={fileRef}
         type="file"

@@ -4,6 +4,7 @@ import { PlusIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { isTriggerType, type NodeType } from "@flowforge/contracts";
 import { listNodeDescriptors, NODE_CATEGORY_LABELS, type NodeCategory } from "@flowforge/node-catalog";
+import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Input } from "@/components/ui/input";
 import { NodeIcon } from "@/components/workflows/node-meta";
 import { useEditor } from "@/lib/editor/context";
@@ -18,11 +19,15 @@ export function LibraryPanel({ onAdd }: { onAdd: (type: NodeType) => void }) {
   const hasTrigger = useEditor((s) => s.nodes.some((n) => isTriggerType(n.data.type)));
   const needle = query.trim().toLowerCase();
   const descriptors = listNodeDescriptors().filter(
-    (d) => !needle || d.label.toLowerCase().includes(needle) || d.description.toLowerCase().includes(needle),
+    (d) =>
+      !needle ||
+      d.type.includes(needle) ||
+      d.label.toLowerCase().includes(needle) ||
+      d.description.toLowerCase().includes(needle),
   );
 
   return (
-    <aside aria-label="Блоки" className="flex w-64 shrink-0 flex-col border-r bg-sidebar">
+    <aside aria-label="Блоки" className="flex w-56 2xl:w-60 shrink-0 flex-col border-r bg-sidebar">
       <div className="border-b p-3">
         <div className="relative">
           <SearchIcon
@@ -71,12 +76,23 @@ export function LibraryPanel({ onAdd }: { onAdd: (type: NodeType) => void }) {
                         <NodeIcon type={d.type} />
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-medium">{d.label}</span>
-                          <span className="block text-xs leading-snug text-muted-foreground">
-                            {blocked ? "Запуск в процессе может быть только один." : d.description}
+                          <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">
+                            {blocked
+                              ? "Уже на холсте"
+                              : ((
+                                  {
+                                    manual: "Событие из формы",
+                                    log: "Запись в журнал",
+                                    if: "Две ветки по условию",
+                                    filter: "Проверка данных",
+                                    transform: "Выбор полей",
+                                    delay: "Пауза до часа",
+                                  } as Record<string, string>
+                                )[d.type] ?? d.description)}
                           </span>
                         </span>
                         <PlusIcon
-                          className="mt-1 size-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                          className="mt-1 hidden size-4 text-muted-foreground opacity-0 group-hover:block transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
                           aria-hidden="true"
                         />
                       </button>
@@ -87,9 +103,10 @@ export function LibraryPanel({ onAdd }: { onAdd: (type: NodeType) => void }) {
             </section>
           );
         })}
-        <p className="mt-2 px-1 text-xs leading-relaxed text-muted-foreground">
-          Остальные блоки — условие, HTTP, Telegram, задержка — появятся на следующих этапах.
-        </p>
+      </div>
+      <div className="flex items-center justify-between border-t p-3 text-xs text-muted-foreground">
+        Оформление
+        <ThemeToggle />
       </div>
     </aside>
   );

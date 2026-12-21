@@ -50,7 +50,7 @@ async function WorkflowContent({ params }: { params: Promise<{ id: string }> }) 
   return (
     <>
       {editable && workflow.draftGraph ? (
-        <div className="fixed inset-y-0 right-0 left-60 z-20 hidden flex-col bg-background lg:flex">
+        <div className="ff-editor fixed inset-0 z-20 hidden flex-col bg-background lg:flex">
           <Suspense fallback={<EditorSkeleton />}>
             <EditorGate
               workflow={{
