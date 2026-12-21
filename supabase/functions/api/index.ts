@@ -13,6 +13,7 @@ import {
   MAX_PAYLOAD_BYTES,
   jsonByteLength,
 } from "@flowforge/contracts";
+import { scheduleSchema } from "@flowforge/node-catalog";
 import { validateGraph } from "@flowforge/engine";
 import { z } from "zod";
 import {
@@ -227,7 +228,21 @@ const retry: Handler = async ({ req, admin, userId, token }, { id }) => {
   if (error) throw fromDbError(error);
   return json({ ...(data as object), retryOf }, 202);
 };
+const preview: Handler = async ({ req, admin }) => {
+  const config = parse(scheduleSchema, await readJson(req));
+  const { data, error } = await admin.rpc("api_schedule_preview", { p_config: asJson(config) });
+  if (error) throw fromDbError(error);
+  return json({ dates: data });
+};
+const rotate: Handler = async ({ req, admin, userId }, { id }) => {
+  parse(z.object({ confirm: z.literal(true) }), await readJson(req));
+  const { data, error } = await admin.rpc("api_rotate_hook", { p_actor_id: userId, p_workflow_id: parse(uuid, id) });
+  if (error) throw fromDbError(error);
+  return json(data);
+};
 const routes: { method: string; pattern: URLPattern; handler: Handler }[] = [
+  { method: "POST", pattern: new URLPattern({ pathname: "*/api/schedules/preview" }), handler: preview },
+  { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/webhook/rotate" }), handler: rotate },
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/workflows/:id/test" }), handler: testWorkflow },
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/executions/:id/cancel" }), handler: cancel },
   { method: "POST", pattern: new URLPattern({ pathname: "*/api/executions/:id/retry" }), handler: retry },

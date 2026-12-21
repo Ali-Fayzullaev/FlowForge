@@ -49,7 +49,8 @@ export async function saveDraft(input: {
   );
 }
 
-export type PublishResult = { versionId: string; number: number; active: boolean; duplicate: boolean };
+export type HookInfo = { publicId?: string; secret?: string };
+export type PublishResult = HookInfo & { versionId: string; number: number; active: boolean; duplicate: boolean };
 
 export async function publishWorkflow(workflowId: string, expectedRevision: number) {
   const result = await run(() => callApi<PublishResult>(`/workflows/${workflowId}/publish`, { expectedRevision }));
@@ -58,7 +59,7 @@ export async function publishWorkflow(workflowId: string, expectedRevision: numb
 }
 
 export type StateAction = "activate" | "deactivate" | "archive" | "restore";
-export type StateResult = { id: string; isActive: boolean; archivedAt: string | null };
+export type StateResult = HookInfo & { id: string; isActive: boolean; archivedAt: string | null };
 
 export async function changeWorkflowState(workflowId: string, action: StateAction) {
   const result = await run(() => callApi<StateResult>(`/workflows/${workflowId}/state`, { action }));
@@ -158,4 +159,11 @@ export async function controlExecution(id: string, retry: boolean, idempotencyKe
       { idempotencyKey },
     ),
   );
+}
+
+export async function previewSchedule(config: Record<string, unknown>) {
+  return run(() => callApi<{ dates: string[] }>("/schedules/preview", config));
+}
+export async function rotateHook(id: string) {
+  return run(() => callApi<HookInfo>(`/workflows/${id}/webhook/rotate`, { confirm: true }));
 }

@@ -1,4 +1,14 @@
-import { BracesIcon, GitBranchIcon, ListFilterIcon, TimerIcon, BoxIcon, NotebookPenIcon, PlayIcon } from "lucide-react";
+import {
+  CalendarClockIcon,
+  WebhookIcon,
+  BracesIcon,
+  GitBranchIcon,
+  ListFilterIcon,
+  TimerIcon,
+  BoxIcon,
+  NotebookPenIcon,
+  PlayIcon,
+} from "lucide-react";
 import { NODE_TYPES, type NodeType } from "@flowforge/contracts";
 import { getNodeDescriptor, type NodeCategory } from "@flowforge/node-catalog";
 import { cn } from "@/lib/utils";
@@ -6,6 +16,10 @@ import { cn } from "@/lib/utils";
 /** Значок по имени из описания блока. Новый блок добавляет сюда свой значок. */
 function Glyph({ name }: { name: string | undefined }) {
   switch (name) {
+    case "CalendarClock":
+      return <CalendarClockIcon className="size-4" />;
+    case "Webhook":
+      return <WebhookIcon className="size-4" />;
     case "Braces":
       return <BracesIcon className="size-4" />;
     case "GitBranch":

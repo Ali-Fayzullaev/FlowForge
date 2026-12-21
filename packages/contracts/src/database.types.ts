@@ -357,6 +357,7 @@ export type Database = {
         Args: { p_actor_id: string; p_expected_revision: number; p_workflow_id: string };
         Returns: Json;
       };
+      api_rotate_hook: { Args: { p_actor_id: string; p_workflow_id: string }; Returns: Json };
       api_save_draft: {
         Args: {
           p_actor_id: string;
@@ -367,6 +368,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      api_schedule_preview: { Args: { p_config: Json }; Returns: Json };
       api_set_workflow_state: { Args: { p_action: string; p_actor_id: string; p_workflow_id: string }; Returns: Json };
       api_start_execution: {
         Args: { p_actor_id: string; p_idempotency_key: string; p_input: Json; p_workflow_id: string };
@@ -379,6 +381,10 @@ export type Database = {
       complete_setup: { Args: { p_display_name: string; p_timezone: string }; Returns: Json };
       get_execution_details: { Args: { p_execution_id: string }; Returns: Json };
       get_session_context: { Args: Record<PropertyKey, never>; Returns: Json };
+      hook_accept: {
+        Args: { p_body: Json; p_key: string; p_public_id: string; p_secret_hash: string; p_source_hash: string };
+        Returns: Json;
+      };
       list_timezones: {
         Args: Record<PropertyKey, never>;
         Returns: {

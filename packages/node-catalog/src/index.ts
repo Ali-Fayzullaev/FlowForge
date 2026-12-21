@@ -1,5 +1,5 @@
 import type { NodeType } from "@flowforge/contracts";
-import { ifNode, filterNode, transformNode, delayNode } from "./logic.ts";
+import { scheduleNode, webhookNode, ifNode, filterNode, transformNode, delayNode } from "./logic.ts";
 export * from "./logic.ts";
 import { logNode } from "./log.ts";
 import { manualNode } from "./manual.ts";
@@ -14,6 +14,8 @@ export { LOG_MESSAGE_MAX, logConfigSchema, logNode, type LogConfig } from "./log
  * и тестами — интерфейс не показывает блоки, которые не умеют работать.
  */
 export const NODE_CATALOG: Partial<Record<NodeType, NodeDescriptor<never>>> = {
+  schedule: scheduleNode as NodeDescriptor<never>,
+  webhook: webhookNode as NodeDescriptor<never>,
   manual: manualNode as NodeDescriptor<never>,
   transform: transformNode as NodeDescriptor<never>,
   if: ifNode as NodeDescriptor<never>,

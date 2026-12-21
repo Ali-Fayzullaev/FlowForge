@@ -124,7 +124,8 @@ export function TestButton({ nodeId }: { nodeId?: string }) {
   function show() {
     const { nodes, edges } = store.getState();
     const node = nodes.find((n) => n.id === nodeId);
-    const sample = nodes.find((n) => n.data.type === "manual")?.data.config.sample;
+    const trigger = nodes.find((n) => ["manual", "schedule", "webhook"].includes(n.data.type));
+    const sample = trigger?.data.config.sample ?? (trigger ? getNodeDescriptor(trigger.data.type)?.sampleInput : {});
     const previous = edges.find((e) => e.target === nodeId)?.source;
     const outputs = Object.fromEntries(
       (result?.attempts ?? []).filter((a) => a.output != null).map((a) => [a.nodeId, a.output]),

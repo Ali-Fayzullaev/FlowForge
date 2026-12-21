@@ -2,6 +2,7 @@
 
 import { CopyIcon, MousePointerClickIcon, Trash2Icon } from "lucide-react";
 import { LogicFields, Variables } from "./logic-fields";
+import { Schedule } from "./events";
 import { TestButton } from "./test-panel";
 import { useId, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -124,6 +125,12 @@ function NodeInspector({ nodeId }: { nodeId: string }) {
         ))
       )}
 
+      {node.data.type === "schedule" && <Schedule node={node} />}
+      {node.data.type === "webhook" && (
+        <p className="rounded-lg border bg-card p-3 text-sm">
+          При первом включении вы получите адрес POST и одноразовый секрет. Тест использует введённый JSON.
+        </p>
+      )}
       <TestButton nodeId={nodeId} />
       {issues.length > 0 ? (
         <ul

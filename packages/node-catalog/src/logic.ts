@@ -99,3 +99,40 @@ export const transformNode: NodeDescriptor<z.infer<typeof transformSchema>> = {
   configSchema: transformSchema,
   defaultConfig: { fields: { id: "{{input.id}}" } },
 };
+
+export const scheduleSchema = z.object({
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Введите время в формате ЧЧ:ММ."),
+  timezone: z
+    .string()
+    .max(80)
+    .refine((zone) => {
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: zone });
+        return !/^[+-]/.test(zone);
+      } catch {
+        return false;
+      }
+    }, "Выберите часовой пояс IANA."),
+  weekdays: z.array(z.number().int().min(1).max(7)).min(1, "Выберите хотя бы один день.").max(7),
+});
+export const scheduleNode: NodeDescriptor<z.infer<typeof scheduleSchema>> = {
+  ...base,
+  type: "schedule",
+  category: "trigger",
+  label: "Расписание",
+  description: "Запуск по дням недели",
+  icon: "CalendarClock",
+  configSchema: scheduleSchema,
+  defaultConfig: { time: "09:00", timezone: "Asia/Almaty", weekdays: [1, 2, 3, 4, 5] },
+  sampleInput: { timezone: "Asia/Almaty", scheduledAt: "2026-12-21T04:00:00Z", triggeredAt: "2026-12-21T04:00:00Z" },
+};
+export const webhookNode: NodeDescriptor = {
+  ...base,
+  type: "webhook",
+  category: "trigger",
+  label: "Webhook",
+  description: "Входящее событие POST",
+  icon: "Webhook",
+  configSchema: z.strictObject({}),
+  defaultConfig: {},
+};
