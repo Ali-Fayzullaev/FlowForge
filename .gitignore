@@ -33,3 +33,5 @@ test-results/
 .idea/
 .DS_Store
 Thumbs.db
+next-env.d.ts
+*.compiled.js
