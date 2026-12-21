@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "name": "Обработка заявки",
+  "nodes": [
+    {
+      "id": "start", "type": "manual", "version": 1,
+      "position": { "x": 0, "y": 120 },
+      "config": { "sample": { "id": "L-42", "name": "Алия", "budget": 120000 } }
+    },
+    {
+      "id": "prepare", "type": "transform", "version": 1,
+      "position": { "x": 240, "y": 120 },
+      "config": {
+        "fields": {
+          "id": "{{input.id}}",
+          "name": "{{input.name}}",
+          "budget": "{{input.budget}}"
+        }
+      }
+    },
+    {
+      "id": "priority", "type": "if", "version": 1,
+      "position": { "x": 480, "y": 120 },
+      "config": { "left": "{{input.budget}}", "operator": "gte", "right": 100000 }
+    },
+    {
+      "id": "urgent", "type": "log", "version": 1,
+      "position": { "x": 720, "y": 0 },
+      "config": { "message": "Срочная заявка {{input.id}} от {{input.name}}" }
+    },
+    {
+      "id": "standard", "type": "log", "version": 1,
+      "position": { "x": 720, "y": 240 },
+      "config": { "message": "Обычная заявка {{input.id}}" }
+    }
+  ],
+  "edges": [
+    { "id": "e1", "from": "start", "port": "next", "to": "prepare" },
+    { "id": "e2", "from": "prepare", "port": "next", "to": "priority" },
+    { "id": "e3", "from": "priority", "port": "true", "to": "urgent" },
+    { "id": "e4", "from": "priority", "port": "false", "to": "standard" }
+  ]
+}

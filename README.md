@@ -25,4 +25,6 @@ flowchart LR
 
 ## Документация
 
+[Пример схемы обработки заявки в JSON](./examples/lead-routing.json) · [Правила работы с GitHub](./FlowForge-TZ.md#plan)
+
 [Полное техническое задание](./FlowForge-TZ.md) · [Архитектура](./FlowForge-TZ.md#architecture) · [Приёмка MVP](./FlowForge-TZ.md#acceptance) · [Этапы разработки](./FlowForge-TZ.md#plan)
