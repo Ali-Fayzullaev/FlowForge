@@ -46,7 +46,8 @@ function FlowNodeView({ id, data, selected }: NodeProps<FlowNode>) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm leading-5 font-medium">{data.name ?? nodeLabel(data.type)}</p>
           <p className="truncate text-xs text-muted-foreground">
-            {nodeLabel(data.type)} · <span className="font-mono">{id}</span>
+            {data.name ? `${nodeLabel(data.type)} · ` : null}
+            <span className="font-mono">{id}</span>
           </p>
         </div>
         {issueCount > 0 ? (

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { createBlankWorkflow, importWorkflow } from "@/lib/actions/editor";
 
 const MAX_IMPORT_BYTES = 512 * 1024;
@@ -14,6 +15,8 @@ export function WorkflowCreateActions() {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
+  // До гидратации обработчиков нет: кнопки выключены, чтобы щелчок не пропал.
+  const ready = useHydrated() && !pending;
 
   function createBlank() {
     startTransition(async () => {
@@ -59,11 +62,11 @@ export function WorkflowCreateActions() {
           if (file) importFile(file);
         }}
       />
-      <Button type="button" variant="outline" disabled={pending} onClick={() => fileRef.current?.click()}>
+      <Button type="button" variant="outline" disabled={!ready} onClick={() => fileRef.current?.click()}>
         <FileUpIcon aria-hidden="true" />
         Импорт JSON
       </Button>
-      <Button type="button" disabled={pending} onClick={createBlank}>
+      <Button type="button" disabled={!ready} onClick={createBlank}>
         <PlusIcon aria-hidden="true" />
         Новый процесс
       </Button>

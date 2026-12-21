@@ -4,6 +4,8 @@ import { prepareOnboardedOwner, signIn } from "./fixtures";
 // Этап 2: первый процесс из пустого кабинета и запуск, который завершается на сервере
 // без открытой вкладки (матрица приёмки, A03 и A06 — базовая часть).
 test.describe.configure({ mode: "serial" });
+// Обзор процесса с формой запуска показывается на экранах уже 1024 px; шире — редактор (editor.spec.ts).
+test.use({ viewport: { width: 900, height: 1000 } });
 
 test.beforeAll(async () => {
   await prepareOnboardedOwner();

@@ -328,6 +328,7 @@ function SaveIndicator({ onRetry }: { onRetry: () => void }) {
   return (
     <span
       role="status"
+      data-testid="save-status"
       className={cn(
         "flex items-center gap-1.5 text-xs whitespace-nowrap",
         state === "error" || state === "conflict" ? "text-destructive" : "text-muted-foreground",

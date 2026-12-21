@@ -199,7 +199,7 @@ function Canvas() {
     >
       <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
       <MiniMap pannable zoomable ariaLabel="Мини-карта" className="!rounded-lg !border" />
-      <Controls showInteractive={false} position="bottom-right" className="!mr-[220px]" />
+      <Controls showInteractive={false} position="bottom-left" />
     </ReactFlow>
   );
 }

@@ -16,7 +16,7 @@ export function IssuesPanel({ onClose, onFocusNode }: { onClose: () => void; onF
   return (
     <section
       aria-label="Проверка схемы"
-      className="absolute bottom-4 left-1/2 z-10 w-[min(560px,calc(100%-2rem))] -translate-x-1/2 animate-rise rounded-xl border bg-popover text-popover-foreground shadow-lg"
+      className="absolute top-3 left-1/2 z-10 w-[min(560px,calc(100%-2rem))] -translate-x-1/2 animate-rise rounded-xl border bg-popover text-popover-foreground shadow-lg"
     >
       <header className="flex items-center gap-2 border-b px-4 py-2.5">
         {issues.length === 0 ? (
