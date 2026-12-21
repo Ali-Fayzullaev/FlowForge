@@ -138,6 +138,16 @@ export function validateGraph(raw: unknown, mode: ValidationMode = "publish"): V
         });
       }
     }
+    if (node.type === "if")
+      for (const port of descriptor.outputs) {
+        if (!outgoing.get(node.id)?.has(port))
+          issues.push({
+            code: "PORT_EMPTY",
+            nodeId: node.id,
+            path: "ports." + port,
+            message: "Соедините выход «" + descriptor.outputLabels[port] + "» с другим блоком.",
+          });
+      }
     for (const port of outgoing.get(node.id)?.keys() ?? []) {
       if (!descriptor.outputs.includes(port)) {
         issues.push({ code: "PORT_UNKNOWN", nodeId: node.id, message: `У блока нет выхода «${port}».` });
@@ -215,8 +225,11 @@ export function validateGraph(raw: unknown, mode: ValidationMode = "publish"): V
   for (const node of nodes.values()) {
     const descriptor = getNodeDescriptor(node.type, node.version);
     if (!descriptor) continue;
-    for (const field of descriptor.templateFields) {
-      const value = node.config[field];
+    const entries =
+      node.type === "transform" && node.config.fields && typeof node.config.fields === "object"
+        ? Object.entries(node.config.fields).map(([key, value]) => ["fields." + key, value] as const)
+        : descriptor.templateFields.map((key) => [key, node.config[key]] as const);
+    for (const [field, value] of entries) {
       if (typeof value !== "string") continue;
       for (const expr of listExpressions(value)) {
         try {

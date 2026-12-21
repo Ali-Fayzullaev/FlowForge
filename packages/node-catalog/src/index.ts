@@ -1,4 +1,6 @@
 import type { NodeType } from "@flowforge/contracts";
+import { ifNode, filterNode, transformNode, delayNode } from "./logic.ts";
+export * from "./logic.ts";
 import { logNode } from "./log.ts";
 import { manualNode } from "./manual.ts";
 import type { NodeDescriptor } from "./types.ts";
@@ -13,6 +15,10 @@ export { LOG_MESSAGE_MAX, logConfigSchema, logNode, type LogConfig } from "./log
  */
 export const NODE_CATALOG: Partial<Record<NodeType, NodeDescriptor<never>>> = {
   manual: manualNode as NodeDescriptor<never>,
+  transform: transformNode as NodeDescriptor<never>,
+  if: ifNode as NodeDescriptor<never>,
+  filter: filterNode as NodeDescriptor<never>,
+  delay: delayNode as NodeDescriptor<never>,
   log: logNode as NodeDescriptor<never>,
 };
 

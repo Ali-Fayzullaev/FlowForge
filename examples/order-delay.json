@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "name": "Магазин · Обработка через 15 секунд",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "manual",
+      "version": 1,
+      "position": {
+        "x": 0,
+        "y": 160
+      },
+      "config": {
+        "sample": {
+          "id": "O-42",
+          "amount": 120000,
+          "city": "Алматы"
+        }
+      }
+    },
+    {
+      "id": "delay",
+      "type": "delay",
+      "version": 1,
+      "position": {
+        "x": 320,
+        "y": 160
+      },
+      "config": {
+        "seconds": 15
+      }
+    },
+    {
+      "id": "done",
+      "type": "log",
+      "version": 1,
+      "position": {
+        "x": 640,
+        "y": 160
+      },
+      "config": {
+        "message": "Заказ {{input.id}} обработан · {{input.city}}"
+      },
+      "name": "Заказ обработан"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "start",
+      "port": "next",
+      "to": "delay"
+    },
+    {
+      "id": "e2",
+      "from": "delay",
+      "port": "next",
+      "to": "done"
+    }
+  ]
+}
