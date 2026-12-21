@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@flowforge/contracts": "workspace:*",
+    "@flowforge/engine": "workspace:*",
+    "@flowforge/node-catalog": "workspace:*",
     "@next/env": "16.5.3",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.121.0",
