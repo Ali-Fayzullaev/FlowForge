@@ -2,6 +2,7 @@
 
 import { CopyIcon, MousePointerClickIcon, Trash2Icon } from "lucide-react";
 import { LogicFields, Variables } from "./logic-fields";
+import { NetworkFields } from "./network-fields";
 import { Schedule } from "./events";
 import { TestButton } from "./test-panel";
 import { useId, useState } from "react";
@@ -125,6 +126,22 @@ function NodeInspector({ nodeId }: { nodeId: string }) {
         ))
       )}
 
+      {(node.data.type === "http" || node.data.type === "telegram") && <NetworkFields node={node} />}
+      {node.data.type === "http" &&
+        ["params", ...(node.data.config.method === "POST" ? ["body"] : [])].map((key) => (
+          <JsonFieldInput
+            key={key}
+            id={key}
+            field={{
+              kind: "json",
+              key,
+              label: key === "params" ? "Параметры запроса" : "Тело JSON",
+              hint: "Можно использовать выражения в значениях.",
+            }}
+            value={node.data.config[key]}
+            onChange={(value) => updateNode(nodeId, { config: { ...node.data.config, [key]: value } }, key)}
+          />
+        ))}
       {node.data.type === "schedule" && <Schedule node={node} />}
       {node.data.type === "webhook" && (
         <p className="rounded-lg border bg-card p-3 text-sm">

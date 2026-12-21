@@ -161,12 +161,12 @@ const runWorkflow: Handler = async ({ req, userId, admin }, { id }) => {
 const testWorkflow: Handler = async ({ req, token, userId, admin }, { id }) => {
   const workflowId = parse(uuid, id);
   const key = parse(idempotencyKeySchema, req.headers.get("idempotency-key") ?? "");
-  const { input, expectedRevision, nodeId, fixtures } = parse(
+  const { input, expectedRevision, nodeId, fixtures, live } = parse(
     publishSchema.extend({
       input: jsonObjectSchema,
       nodeId: nodeIdSchema.optional(),
       fixtures: z.record(nodeIdSchema, jsonObjectSchema).optional(),
-      live: z.literal(false).optional(),
+      live: z.boolean().optional(),
     }),
     await readJson(req),
   );
@@ -180,7 +180,7 @@ const testWorkflow: Handler = async ({ req, token, userId, admin }, { id }) => {
   if (readError) throw fromDbError(readError);
   if (!wf) throw new HttpError("NOT_FOUND");
   if (wf.revision === expectedRevision) {
-    const checked = validateGraph(wf.draft_graph, "test");
+    const checked = validateGraph(wf.draft_graph, live ? "publish" : "test");
     if (!nodeId && !checked.ok) throw invalidGraph(checked.issues);
     if (nodeId) {
       if (!checked.graph?.nodes.some((n) => n.id === nodeId)) throw new HttpError("NOT_FOUND");
@@ -195,7 +195,7 @@ const testWorkflow: Handler = async ({ req, token, userId, admin }, { id }) => {
     p_workflow_id: workflowId,
     p_input: asJson(input),
     p_idempotency_key: key,
-    p_request: asJson({ source: "test", expectedRevision, nodeId, fixtures }),
+    p_request: asJson({ source: "test", expectedRevision, nodeId, fixtures, live }),
   });
   if (error) throw fromDbError(error);
   return json(data, 202);

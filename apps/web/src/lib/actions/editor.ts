@@ -142,11 +142,12 @@ export async function testDraft(
   nodeId: string | undefined,
   fixtures: Record<string, unknown>,
   idempotencyKey: string,
+  live: boolean,
 ) {
   return run(() =>
     callApi<{ executionId: string }>(
       ("/workflows/" + workflowId + "/test") as `/${string}`,
-      { expectedRevision, input, nodeId, fixtures },
+      { expectedRevision, input, nodeId, fixtures, live },
       { idempotencyKey },
     ),
   );
@@ -166,4 +167,27 @@ export async function previewSchedule(config: Record<string, unknown>) {
 }
 export async function rotateHook(id: string) {
   return run(() => callApi<HookInfo>(`/workflows/${id}/webhook/rotate`, { confirm: true }));
+}
+
+export async function credentialAction(
+  action: "create" | "update" | "check" | "dependencies" | "delete",
+  id: string,
+  params: { name?: string; provider?: string; secret?: string; enabled?: boolean } = {},
+) {
+  const session = await requireSession();
+  if (action !== "create" && !/^[a-f0-9-]{36}$/.test(id))
+    return { ok: false, code: "INVALID_ID", message: "Проверьте подключение." } as const;
+  const path =
+    action === "create"
+      ? "/credentials"
+      : "/credentials/" + id + (action === "check" || action === "dependencies" ? "/" + action : "");
+  const result = await run(() =>
+    callApi<{ workflows?: string[] } | null>(
+      path as `/${string}`,
+      { ...params, workspaceId: session.workspace.id },
+      { method: action === "update" ? "PATCH" : action === "delete" ? "DELETE" : "POST" },
+    ),
+  );
+  if (result.ok && action !== "dependencies") revalidatePath("/credentials");
+  return result;
 }

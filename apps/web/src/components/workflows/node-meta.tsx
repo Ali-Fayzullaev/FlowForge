@@ -1,4 +1,6 @@
 import {
+  GlobeIcon,
+  SendIcon,
   CalendarClockIcon,
   WebhookIcon,
   BracesIcon,
@@ -16,6 +18,10 @@ import { cn } from "@/lib/utils";
 /** Значок по имени из описания блока. Новый блок добавляет сюда свой значок. */
 function Glyph({ name }: { name: string | undefined }) {
   switch (name) {
+    case "Globe":
+      return <GlobeIcon className="size-4" />;
+    case "Send":
+      return <SendIcon className="size-4" />;
     case "CalendarClock":
       return <CalendarClockIcon className="size-4" />;
     case "Webhook":

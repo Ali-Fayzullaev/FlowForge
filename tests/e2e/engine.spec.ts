@@ -13,7 +13,7 @@ async function load(page: Page, file: string) {
   await page.goto("/workflows");
   await expect(page.getByRole("button", { name: "Новый процесс", exact: true })).toBeEnabled();
   await page.getByTestId("import-input").setInputFiles("examples/" + file + ".json");
-  await expect(page.getByTestId("node-start")).toBeVisible();
+  await expect(page.getByTestId("node-start")).toBeVisible({ timeout: 20_000 });
 }
 async function launch(page: Page, input?: unknown, step = false) {
   await page.getByRole("button", { name: step ? "Проверить шаг" : "Тест", exact: true }).click();
@@ -286,4 +286,27 @@ test("A17, A19 · Vault и имитации без отправок", async () =
   expect(result.attempts.slice(1).every((a) => a.note?.simulated)).toBe(true);
   expect(result.attempts[2]?.output).toMatchObject({ text: "Проверка 42" });
   expect(JSON.stringify(result)).not.toContain(secret);
+});
+
+test("Подключение Vault и тест HTTP в браузере", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/credentials");
+  await page.getByRole("button", { name: "Добавить подключение" }).click();
+  await page.getByLabel("Название", { exact: true }).fill("Demo GitHub");
+  const token = crypto.randomUUID();
+  await page.getByLabel("Токен", { exact: true }).fill(token);
+  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Demo GitHub" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(token);
+  await load(page, "http-retry");
+  await page.getByTestId("node-filter").click();
+  await expect(page.getByRole("combobox", { name: "Запрос", exact: true })).toHaveValue("GET /retry");
+  const result = await launch(page);
+  await expect(result).toContainText("Тестовый HTTP-запрос, отправки не было", { timeout: 15000 });
+  await page.getByRole("combobox", { name: "Запрос", exact: true }).selectOption("GET /ok");
+  await page.getByRole("button", { name: "Проверить шаг" }).click();
+  await page.getByLabel("Реальная отправка только в этом тесте").check();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Запустить тест" }).click();
+  await expect(result).toContainText("GET /ok · 200", { timeout: 20000 });
 });

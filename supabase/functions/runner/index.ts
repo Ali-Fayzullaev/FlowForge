@@ -20,6 +20,7 @@ const BUDGET_MS = 25_000;
 const MIN_REMAINING_MS = 12_000;
 
 type Job = {
+  live: boolean;
   attemptNo: number;
   mode: "test" | "production";
   messageId: number;
@@ -54,7 +55,7 @@ async function runJob(db: Db, job: Job): Promise<void> {
     const steps = Object.fromEntries(Object.entries(job.outputs).map(([id, output]) => [id, { output }]));
 
     let step = await executeNode({ node, scope: { trigger: job.trigger, input, steps } });
-    if (job.mode === "production" && (node.type === "http" || node.type === "telegram"))
+    if ((job.mode === "production" || job.live) && (node.type === "http" || node.type === "telegram"))
       step = await deliver(db, job, node.config, step);
     result = {
       status: "succeeded",

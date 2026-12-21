@@ -1,3 +1,4 @@
+import { exportGraph } from "./graph-ops.ts";
 import { it, expect } from "vitest";
 import type { GraphNode } from "@flowforge/contracts";
 import { executeNode } from "./execute.ts";
@@ -67,4 +68,12 @@ it("A18 allows only fixed methods and paths", async () => {
     await expect(run("http", { path, service: "github", method: "GET" })).rejects.toMatchObject({
       code: "CONFIG_INVALID",
     });
+});
+
+it("A17 strips nested credentials on export", () => {
+  const graph = validateGraph(lead).graph!;
+  graph.nodes[1]!.config = { credentialId: "sensitive", credentialName: "Bot", payload: { token: "sensitive" } };
+  const sanitized = JSON.stringify(exportGraph(graph, "demo"));
+  expect(sanitized).not.toContain("sensitive");
+  expect(sanitized).toContain("Bot");
 });
