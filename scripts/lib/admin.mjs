@@ -4,7 +4,10 @@ import { loadRootEnv, requireEnv } from "./env.mjs";
 
 export function createAdminClient() {
   loadRootEnv();
-  const url = requireEnv("NEXT_PUBLIC_SUPABASE_URL", "Запустите `pnpm setup:local` или заполните .env.local по образцу .env.example.");
+  const url = requireEnv(
+    "NEXT_PUBLIC_SUPABASE_URL",
+    "Запустите `pnpm setup:local` или заполните .env.local по образцу .env.example.",
+  );
   const key = requireEnv(
     "SUPABASE_SECRET_KEY",
     "Секретный ключ выводит `supabase status` (локально) или раздел API Keys в панели Supabase.",

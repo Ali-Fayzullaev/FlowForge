@@ -11,6 +11,9 @@ const output = execSync("pnpm exec supabase gen types typescript --schema public
 });
 
 const target = resolve(ROOT, "packages/contracts/src/database.types.ts");
-writeFileSync(target, `// Сгенерировано командой \`pnpm db:types\`. Не редактируйте вручную.\n${output.replace(/\r\n/g, "\n")}`);
+writeFileSync(
+  target,
+  `// Сгенерировано командой \`pnpm db:types\`. Не редактируйте вручную.\n${output.replace(/\r\n/g, "\n")}`,
+);
 execSync(`pnpm exec prettier --write "${target}"`, { cwd: ROOT, stdio: "ignore" });
 console.log("✔ Типы БД обновлены: packages/contracts/src/database.types.ts");

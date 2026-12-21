@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 \ir helpers.inc
 
-select plan(31);
+select plan(33);
 
 -- ---------------------------------------------------------------- структура
 select has_schema('private');
@@ -51,6 +51,13 @@ select throws_ok(
 reset role;
 
 select is((select count(*)::int from private.installation), 1, 'Ровно одна строка установки');
+
+set local role service_role;
+select is(public.admin_installation_owner(), '11111111-1111-1111-1111-111111111111'::uuid, 'service_role видит владельца установки');
+reset role;
+select pg_temp.login_as('11111111-1111-1111-1111-111111111111');
+select throws_ok($$ select public.admin_installation_owner() $$, '42501', null, 'authenticated не видит владельца установки');
+reset role;
 select is(
   (select count(*)::int from public.workspace_members where user_id = '11111111-1111-1111-1111-111111111111'),
   1,

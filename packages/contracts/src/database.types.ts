@@ -100,6 +100,7 @@ export type Database = {
     };
     Functions: {
       admin_bootstrap_owner: { Args: { p_user_id: string; p_workspace_name?: string }; Returns: Json };
+      admin_installation_owner: { Args: Record<PropertyKey, never>; Returns: string };
       complete_setup: { Args: { p_display_name: string; p_timezone: string }; Returns: Json };
       get_session_context: { Args: Record<PropertyKey, never>; Returns: Json };
       list_timezones: {
