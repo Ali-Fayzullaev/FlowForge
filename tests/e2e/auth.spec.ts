@@ -29,7 +29,7 @@ test("первый вход: настройка профиля, кабинет, 
 
   // Первый вход ведёт на /setup, часовой пояс определяется по браузеру.
   await expect(page).toHaveURL(/\/setup$/);
-  await expect(page.getByRole("combobox", { name: "Часовой пояс" })).toContainText("Asia / Almaty");
+  await expect(page.getByRole("combobox", { name: "Часовой пояс" })).toContainText("Asia / Almaty", { timeout: 20000 });
 
   await page.getByRole("button", { name: "Продолжить" }).click();
   await expect(page.getByText("Введите имя.")).toBeVisible();

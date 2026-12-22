@@ -117,8 +117,20 @@ test("A07, A15 · версии на паузе и отмена до пробуж
   await command(path + "publish", { expectedRevision: 1 });
   await command(path + "state", { action: "activate" });
   const run = async () => (await command(path + "run", { input: graph.nodes[0]!.config.sample })).executionId;
+  const external = await create({
+    ...graph,
+    nodes: [
+      ...graph.nodes.slice(0, 2),
+      { ...graph.nodes[2], type: "http", config: { service: "receiver", method: "GET", path: "/ok" } },
+    ],
+  });
+  await command(external + "publish", { expectedRevision: 1 });
+  await command(external + "state", { action: "activate" });
+  const stopHttp = (await command(external + "run", { input: {} })).executionId;
   const first = await run(),
     stop = await run();
+  await until(stopHttp, "waiting");
+  await command("executions/" + stopHttp + "/cancel", {});
   await until(first, "waiting");
   await until(stop, "waiting");
   await command("executions/" + stop + "/cancel", {});
@@ -134,6 +146,9 @@ test("A07, A15 · версии на паузе и отмена до пробуж
   expect(older.versionNumber).toBe(1);
   expect(older.attempts.at(-1)?.note?.message).toContain("O-42");
   expect(Date.parse(older.finishedAt!) - Date.parse(older.createdAt)).toBeGreaterThanOrEqual(8000);
+  const http = await details(stopHttp);
+  expect(http.status).toBe("cancelled");
+  expect(http.attempts.map((a) => a.nodeType)).toEqual(["manual", "delay"]);
   const cancelled = await details(stop);
   expect(cancelled.status).toBe("cancelled");
   expect(cancelled.attempts.map((a) => a.nodeType)).toEqual(["manual", "delay"]);
@@ -336,10 +351,11 @@ test("A16 · журнал, опрос без WebSocket и восстановле
   block = false;
   await expect(page.getByText("В реальном времени")).toBeVisible({ timeout: 40000 });
   await expect(link).toHaveCount(1);
-  await page.getByLabel("Статус", { exact: true }).selectOption("failed");
+  if (process.env.FLOWFORGE_HISTORY_SHOT) await page.screenshot({ path: "docs/screenshots/history.png" });
+  await page.getByRole("combobox", { name: "Статус", exact: true }).selectOption("failed");
   await page.getByRole("button", { name: "Применить" }).click();
   await expect(page.getByRole("heading", { name: "Нет запусков" })).toBeVisible();
-  await page.getByLabel("Статус", { exact: true }).selectOption("succeeded");
+  await page.getByRole("combobox", { name: "Статус", exact: true }).selectOption("succeeded");
   await page.getByRole("button", { name: "Применить" }).click();
   await link.click();
   await expect(page.getByLabel("Снимок схемы")).toContainText("3 из 3");
