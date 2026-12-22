@@ -8,7 +8,7 @@
 import { execSync } from "node:child_process";
 import { copyFileSync, existsSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { ROOT } from "./lib/env.mjs";
+import { localProjectId, ROOT } from "./lib/env.mjs";
 import { configureRunner } from "./lib/runner.mjs";
 
 const writeEnv = process.argv.includes("--write-env");
@@ -64,7 +64,7 @@ async function main() {
     }
   }
   const extensions = run(
-    `docker exec supabase_db_FlowForge psql -U postgres -tAc "select string_agg(name, ',') from pg_available_extensions where name in ('pgmq','pg_cron','pg_net','supabase_vault')"`,
+    `docker exec supabase_db_${localProjectId()} psql -U postgres -tAc "select string_agg(name, ',') from pg_available_extensions where name in ('pgmq','pg_cron','pg_net','supabase_vault')"`,
     { stdio: ["ignore", "pipe", "ignore"] },
   ).trim();
   for (const ext of ["pgmq", "pg_cron", "pg_net", "supabase_vault"]) {
