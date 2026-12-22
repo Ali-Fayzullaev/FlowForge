@@ -5,6 +5,7 @@ Deno.serve(async (req) => {
     return new Response(null, { status: 404 });
   const route = new URL(req.url).pathname.split("/").at(-1);
   const attempt = Number(req.headers.get("x-attempt") ?? "1");
+  if (route === "lost" && req.method === "POST") console.info("FLOWFORGE_TEST_POST_RECEIVED");
   if (route === "redirect") return Response.redirect("https://example.invalid/");
   if (route === "large") return new Response("x".repeat(262145));
   if (route === "timeout" || route === "lost") await new Promise((r) => setTimeout(r, 11000));

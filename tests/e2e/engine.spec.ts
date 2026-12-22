@@ -385,12 +385,15 @@ test("A02 · чужие данные закрыты в Data API, RPC, Edge и Re
     const id = path.split("/")[1]!;
     const credential = await command("credentials", {
       workspaceId: process.env.E2E_WORKSPACE,
-      name: "A02",
+      name: "A02-" + crypto.randomUUID(),
       provider: "github",
       secret: crypto.randomUUID(),
     });
     const events: string[] = [];
     async function subscribe(client: typeof db, tag: string) {
+      const { data } = await client.auth.getSession();
+      if (!data.session) throw Error("Session missing");
+      await client.realtime.setAuth(data.session.access_token);
       await new Promise<void>((resolve, reject) => {
         client
           .channel("A02-" + tag)
@@ -437,7 +440,7 @@ test("A02 · чужие данные закрыты в Data API, RPC, Edge и Re
         });
         expect([403, 404]).toContain(res.status);
       }
-      await expect.poll(() => events).toContain("own");
+      await expect.poll(() => [...events], { timeout: 20000 }).toContain("own");
       expect(events).toEqual(["own"]);
     } finally {
       await Promise.all([db.removeAllChannels(), foreign.removeAllChannels()]);
