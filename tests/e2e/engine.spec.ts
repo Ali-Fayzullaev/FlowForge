@@ -1,3 +1,4 @@
+import { checkContract } from "./openapi";
 import { test, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { localAdmin, OWNER, prepareOnboardedOwner, signIn } from "./fixtures";
@@ -89,6 +90,7 @@ async function api() {
       body: JSON.stringify(body),
     });
     const json = await response.json();
+    checkContract("api/" + path, method, body, response.status, json);
     expect(response.ok, JSON.stringify(json.error)).toBe(true);
     return json;
   }
@@ -193,7 +195,9 @@ test("A08, A09, A22 · одновременная доставка, ротаци
       headers: { "Content-Type": "application/json", "Idempotency-Key": key, "X-FlowForge-Secret": secret },
       body: JSON.stringify({ id: "O-1", city }),
     });
-    return { status: r.status, body: await r.json() };
+    const result = await r.json();
+    checkContract("hook/" + hook.publicId, "POST", { id: "O-1", city }, r.status, result);
+    return { status: r.status, body: result };
   };
   const results = await Promise.all(Array.from({ length: 20 }, () => send(hook.secret)));
   expect(results.map((r) => r.status)).toEqual(Array(20).fill(202));
