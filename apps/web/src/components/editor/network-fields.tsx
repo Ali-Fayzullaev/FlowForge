@@ -4,7 +4,7 @@ import Link from "next/link";
 import { endpoints } from "@flowforge/node-catalog";
 import { useEditor } from "@/lib/editor/context";
 import { createClient } from "@/lib/supabase/client";
-import { getPublicEnv } from "@/lib/env";
+import { isLocalInstall } from "@/lib/env";
 import type { FlowNode } from "@/lib/editor/convert";
 import { Input } from "@/components/ui/input";
 const select = "w-full rounded-lg border bg-background p-2 text-sm";
@@ -13,7 +13,7 @@ export function NetworkFields({ node }: { node: FlowNode }) {
   const { config: c, type } = node.data;
   const service = type === "telegram" ? "telegram" : c.service === "receiver" ? "receiver" : "github";
   const [items, setItems] = useState<{ id: string; name: string }[]>([]);
-  const local = ["localhost", "127.0.0.1"].includes(new URL(getPublicEnv().NEXT_PUBLIC_SUPABASE_URL).hostname);
+  const local = isLocalInstall();
   useEffect(() => {
     let closed = false;
     if (service !== "receiver")
