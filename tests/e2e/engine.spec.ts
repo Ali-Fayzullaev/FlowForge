@@ -245,6 +245,7 @@ test("A10 · планировщик с закрытой вкладкой и тр
   const records = await runs();
   expect(records).toHaveLength(1);
   const execution = await details(records[0]!.id);
+  expect(Date.parse(execution.startedAt!) - Date.parse(dates[0])).toBeLessThan(90000);
   expect(Date.parse((execution.trigger as { scheduledAt: string }).scheduledAt)).toBe(Date.parse(dates[0]));
   const again = await context.newPage();
   await again.goto("/executions/" + execution.id);
@@ -453,4 +454,52 @@ test("A02 · чужие данные закрыты в Data API, RPC, Edge и Re
     await admin.from("workspaces").delete().eq("id", workspace).throwOnError();
     await admin.auth.admin.deleteUser(user.data.user.id);
   }
+});
+
+test("Клавиатура · вход, создание из примера, сохранение, тест и ошибка", async ({ page }) => {
+  await page.goto("/login");
+  const email = page.getByLabel("Email");
+  await email.pressSequentially(OWNER.email);
+  await email.press("Tab");
+  const pass = page.getByLabel("Пароль");
+  await expect(pass).toBeFocused();
+  await pass.pressSequentially(OWNER.password);
+  await pass.press("Enter");
+  await expect(page).toHaveURL(/dashboard$/);
+  const examples = page.getByRole("button", { name: "Примеры" });
+  await expect(examples).toBeEnabled();
+  async function tabTo(locator: ReturnType<Page["getByRole"]>) {
+    for (let i = 0; i < 60; i++) {
+      if (await locator.evaluate((el) => el === document.activeElement)) return;
+      await page.keyboard.press("Tab");
+    }
+    await expect(locator).toBeFocused();
+  }
+  await tabTo(examples);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  const name = page.getByRole("textbox", { name: "Название процесса" });
+  await expect(name).toBeVisible();
+  await tabTo(name);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("Проверка с клавиатуры");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("save-status")).toHaveText("Сохранено", { timeout: 15000 });
+  const start = page.getByRole("button", { name: "Тест", exact: true });
+  await tabTo(start);
+  await page.keyboard.press("Enter");
+  const input = page.getByLabel("Входной JSON");
+  await expect(input).toBeVisible();
+  await tabTo(input);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("{}");
+  await tabTo(page.getByRole("button", { name: "Запустить тест" }));
+  await page.keyboard.press("Enter");
+  const result = page.getByRole("region", { name: "Результат теста" });
+  await expect(result).toContainText("MISSING_FIELD", { timeout: 20000 });
+  await tabTo(result.getByRole("link"));
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/executions\//);
+  await expect(page.getByRole("alert").filter({ hasText: "Шаг" })).toBeVisible();
 });
