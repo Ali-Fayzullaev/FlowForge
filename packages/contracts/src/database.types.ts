@@ -429,6 +429,7 @@ export type Database = {
         Args: { p_body: Json; p_key: string; p_public_id: string; p_secret_hash: string; p_source_hash: string };
         Returns: Json;
       };
+      hook_admit: { Args: { p_public_id: string; p_source_hash: string }; Returns: Json };
       list_timezones: {
         Args: Record<PropertyKey, never>;
         Returns: {

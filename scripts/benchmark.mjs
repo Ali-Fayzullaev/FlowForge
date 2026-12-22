@@ -30,7 +30,7 @@ const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 const workspaceId = process.env.E2E_WORKSPACE;
 const initial = sql(
-  "select pg_get_functiondef(oid)||';' from pg_proc where pronamespace='public'::regnamespace and proname in ('api_submit_execution','hook_accept')",
+  "select pg_get_functiondef(oid)||';' from pg_proc where pronamespace='public'::regnamespace and proname in ('api_submit_execution','hook_admit')",
 );
 const raised = initial
   .replace("v_recent >= 30", "v_recent >= 1000")
@@ -135,7 +135,10 @@ try {
   await run();
   await wait(1500);
   const hooksOnly = process.argv.includes("--hooks-only");
-  if (hooksOnly) await db.removeAllChannels();
+  // --keep-realtime: the step_attempts subscription stays open while webhooks arrive,
+  // as on a dashboard someone is watching. Without it the hook series runs unobserved.
+  const keepRealtime = process.argv.includes("--keep-realtime");
+  if (hooksOnly && !keepRealtime) await db.removeAllChannels();
   for (let round = 1; round <= 3; round++) {
     const saves = [],
       runs = [];
@@ -151,7 +154,7 @@ try {
       await wait(2000);
     }
     const metrics = hooksOnly
-      ? { round, hooksOnly }
+      ? { round, hooksOnly, keepRealtime }
       : {
           round,
           saveP95: p95(saves),
