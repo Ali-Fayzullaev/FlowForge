@@ -27,6 +27,17 @@ Deno.serve(async (req) => {
       p_source_hash: await hash(source),
       p_key: req.headers.get("idempotency-key")!.trim(),
     };
+    // Limits first, in their own short transaction that touches only an unlogged
+    // table: it commits without waiting for the disk, so concurrent deliveries
+    // never queue behind one counter row (ADR-020).
+    const admission = await db.rpc("hook_admit", {
+      p_public_id: params.p_public_id,
+      p_source_hash: params.p_source_hash,
+    });
+    if (admission.error) throw fromDbError(admission.error);
+    const admitted: unknown = admission.data;
+    if (admitted && typeof admitted === "object" && "error" in admitted && isAppErrorCode(admitted.error))
+      throw new HttpError(admitted.error);
     // Retry only transactions PostgreSQL explicitly aborted. Keep the same
     // event key, body and hashes. Never retry a rejection or ambiguous I/O.
     const aborted = new Set(["57014", "40001", "40P01", "55P03"]);

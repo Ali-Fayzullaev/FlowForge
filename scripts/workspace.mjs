@@ -2,11 +2,11 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { ROOT } from "./lib/env.mjs";
+import { localProjectId, ROOT } from "./lib/env.mjs";
 
 const [action, file = "workspace.json"] = process.argv.slice(2);
-const project = process.env.FLOWFORGE_LOCAL_PROJECT ?? "FlowForge";
-if (!/^FlowForge(?:Check)?$/.test(project) || !/^[-_A-Za-z0-9]+\.json$/.test(file))
+const project = process.env.FLOWFORGE_LOCAL_PROJECT ?? localProjectId();
+if (!/^FlowForge[A-Za-z0-9]*$/.test(project) || !/^[-_A-Za-z0-9]+\.json$/.test(file))
   throw Error("Invalid project or file name");
 function sql(input) {
   const proc = spawnSync(

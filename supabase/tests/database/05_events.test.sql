@@ -2,7 +2,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 \ir helpers.inc
 
-select plan(11);
+select plan(17);
 
 -- ---------------------------------------------------------------- данные
 select pg_temp.create_user('a1111111-1111-1111-1111-111111111111', 'owner@flowforge.test');
@@ -48,10 +48,18 @@ select public.api_set_workflow_state(:'actor',:'wf','activate') as response \gse
 select :'response'::jsonb->>'publicId' as hook, encode(extensions.digest(:'response'::jsonb->>'secret','sha256'),'hex') as hash \gset
 select is((public.hook_accept(:'hook',:'hash','src','key-0001','{"a":1}')->>'duplicate')::boolean,false,'accept');
 select is(public.hook_accept(:'hook',:'hash','src','key-0001','{"a":2}')->>'error','IDEMPOTENCY_CONFLICT','mismatch');
+-- Лимиты считает hook_admit в отдельной транзакции над нежурналируемой таблицей (ADR-020).
+select is((select relpersistence from pg_class where oid='private.hook_windows'::regclass),'u'::"char",'rate windows skip WAL');
+select is(public.hook_admit(:'hook','src'),'{}'::jsonb,'admit within limits');
+select is((select hits from private.hook_windows where bucket='hook:'||:'hook'),1,'admit counts the delivery, accept does not');
 update private.hook_windows set hits=60 where bucket='hook:'||:'hook';
-select is(public.hook_accept(:'hook',:'hash','src','key-0002','{}')->>'error','RATE_LIMITED','A22 rate limit');
+select is(public.hook_admit(:'hook','src')->>'error','RATE_LIMITED','A22 rate limit');
 update private.hook_windows set since=now()-interval '61 seconds' where bucket='hook:'||:'hook';
+select is(public.hook_admit(:'hook','src'),'{}'::jsonb,'A22 admits after reset');
 select ok(public.hook_accept(:'hook',:'hash','src','key-0002','{}')?'executionId','A22 accepts after reset');
+select is(public.hook_admit('00000000-0000-0000-0000-000000000000','src')->>'error','NOT_FOUND','unknown address is not revealed');
+update private.hook_windows set hits=240 where bucket='ip:src';
+select is(public.hook_admit(:'hook','src')->>'error','RATE_LIMITED','source limit before lookup');
 select public.api_rotate_hook(:'actor',:'wf');
 select is(public.hook_accept(:'hook',:'hash','src','key-0003','{}')->>'error','NOT_FOUND','A09 previous secret rejected');
 select * from finish();

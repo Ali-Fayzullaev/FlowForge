@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 3314;
+// Отдельный порт позволяет запускать независимые наборы одновременно.
+const PORT = Number(process.env.E2E_PORT ?? 3314);
 const isCI = Boolean(process.env.CI);
 
 /**

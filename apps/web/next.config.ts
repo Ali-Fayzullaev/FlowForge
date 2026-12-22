@@ -5,7 +5,9 @@ import type { NextConfig } from "next";
 // Переменные окружения хранятся в корне монорепозитория (.env.local),
 // чтобы Next.js, скрипты и Supabase CLI использовали одну конфигурацию.
 const monorepoRoot = path.resolve(process.cwd(), "..", "..");
-loadEnvConfig(monorepoRoot, process.env.NODE_ENV !== "production");
+// К этому моменту Next.js уже прочитал окружение apps/web и запомнил результат:
+// без forceReload вызов ничего не загрузит.
+loadEnvConfig(monorepoRoot, process.env.NODE_ENV !== "production", console, true);
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
