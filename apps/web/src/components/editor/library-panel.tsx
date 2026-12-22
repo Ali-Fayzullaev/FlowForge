@@ -78,7 +78,7 @@ export function LibraryPanel({ onAdd }: { onAdd: (type: NodeType) => void }) {
                           <span className="block text-sm font-medium">{d.label}</span>
                           <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">
                             {blocked
-                              ? "Уже на холсте"
+                              ? "Запуск уже выбран"
                               : ((
                                   {
                                     manual: "Событие из формы",
