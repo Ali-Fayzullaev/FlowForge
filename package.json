@@ -1,6 +1,7 @@
 {
   "name": "flowforge",
   "private": true,
+  "license": "MIT",
   "description": "FlowForge — платформа визуальной автоматизации бизнес-процессов",
   "packageManager": "pnpm@10.11.0",
   "engines": {
