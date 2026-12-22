@@ -310,3 +310,36 @@ test("Подключение Vault и тест HTTP в браузере", async 
   await page.getByRole("button", { name: "Запустить тест" }).click();
   await expect(result).toContainText("GET /ok · 200", { timeout: 20000 });
 });
+
+test("A16 · журнал, опрос без WebSocket и восстановление подписки", async ({ page }) => {
+  const { create, command, until } = await api();
+  const path = await create(filter);
+  const workflowId = path.split("/")[1]!;
+  await signIn(page);
+  let block = true;
+  await page.routeWebSocket(/realtime.*websocket/, (socket) => {
+    if (block) void socket.close({ code: 1011, reason: "test disconnect" });
+    else socket.connectToServer();
+  });
+  await page.goto("/executions?workflowId=" + workflowId + "&source=test");
+  await expect(page.getByText("Опрос каждые 5 с")).toBeVisible();
+  const { executionId } = await command(path + "test", {
+    expectedRevision: 1,
+    input: { id: "HISTORY-1", city: "Алматы" },
+  });
+  await until(executionId, "succeeded");
+  const link = page.locator('a[href="/executions/' + executionId + '"]');
+  await expect(link).toContainText("Завершён", { timeout: 20000 });
+  block = false;
+  await expect(page.getByText("В реальном времени")).toBeVisible({ timeout: 40000 });
+  await expect(link).toHaveCount(1);
+  await page.getByLabel("Статус", { exact: true }).selectOption("failed");
+  await page.getByRole("button", { name: "Применить" }).click();
+  await expect(page.getByRole("heading", { name: "Нет запусков" })).toBeVisible();
+  await page.getByLabel("Статус", { exact: true }).selectOption("succeeded");
+  await page.getByRole("button", { name: "Применить" }).click();
+  await link.click();
+  await expect(page.getByLabel("Снимок схемы")).toContainText("3 из 3");
+  await page.getByText("Проверить черновик с этим входом").click();
+  await expect(page.getByLabel("Входной JSON")).toHaveValue(/HISTORY-1/);
+});

@@ -124,6 +124,27 @@ export function TestButton({ nodeId }: { nodeId?: string }) {
   const [live, setLive] = useState(false);
   const nodes = useEditor((s) => s.nodes);
   const external = nodes.filter((n) => (!nodeId || nodeId === n.id) && ["http", "telegram"].includes(n.data.type));
+  useEffect(() => {
+    if (nodeId) return;
+    const source = new URLSearchParams(window.location.search).get("testFrom");
+    if (!source) return;
+    let current = true;
+    void createClient()
+      .rpc("get_execution_details", { p_execution_id: source })
+      .then(({ data }) => {
+        if (!current) return;
+        const run = executionDetailsSchema.safeParse(data).data;
+        if (!run || run.workflowId !== store.getState().workflowId || run.trigger == null) {
+          setError("Данные запуска уже недоступны.");
+        } else setText(pretty(run.trigger));
+        setKey(crypto.randomUUID());
+        setLive(false);
+        setOpen(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [nodeId, store]);
   function show() {
     setLive(false);
     const { nodes, edges } = store.getState();

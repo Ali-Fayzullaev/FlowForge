@@ -120,6 +120,7 @@ export const executionDetailsSchema = z.object({
   status: z.enum(EXECUTION_STATUSES),
   source: z.enum(EXECUTION_SOURCES),
   mode: z.enum(["production", "test"]),
+  liveTest: z.boolean().nullish(),
   retryOf: z.string().nullish(),
   outcome: z.literal("filtered").nullish(),
   resumeAt: isoDate.nullish(),
@@ -131,7 +132,14 @@ export const executionDetailsSchema = z.object({
   createdAt: isoDate,
   startedAt: isoDate.nullable(),
   finishedAt: isoDate.nullable(),
-  nodes: z.array(z.object({ id: z.string(), type: z.string(), name: z.string().nullable() })),
+  nodes: z.array(
+    z.object({
+      id: z.string(),
+      type: z.string(),
+      position: z.object({ x: z.number(), y: z.number() }).nullish(),
+      name: z.string().nullable(),
+    }),
+  ),
   trigger: z.unknown().nullable(),
   attempts: z.array(attemptDetailsSchema),
 });

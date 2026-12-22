@@ -44,7 +44,9 @@ async function ExecutionContent({ params }: { params: Promise<{ id: string }> })
 
   return (
     <>
-      <AutoRefresh active={!final} />
+      <div className="float-right">
+        <AutoRefresh workspace={session.workspace.id} execution={execution.id} active={!final} />
+      </div>
       <Link
         href={`/workflows/${execution.workflowId}`}
         className="mb-4 inline-flex items-center gap-1 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
@@ -53,20 +55,26 @@ async function ExecutionContent({ params }: { params: Promise<{ id: string }> })
         {execution.workflowName}
       </Link>
       <PageHeader
-        actions={<ExecutionControls execution={execution} />}
+        actions={session.workspace.role !== "viewer" ? <ExecutionControls execution={execution} /> : null}
         title={`Запуск ${execution.id.slice(0, 8)}`}
         description={
           <span className="inline-flex flex-wrap items-center gap-2" aria-live="polite">
             <ExecutionStatusBadge status={execution.status} />
             <span>
               {EXECUTION_SOURCE_LABELS[execution.source]}
+              {execution.mode === "test" && (execution.liveTest ? " · реальная отправка" : " · без отправки")}
               {execution.versionNumber !== null ? ` · версия ${execution.versionNumber}` : ""}
             </span>
           </span>
         }
       />
 
-      {execution.resumeAt && (
+      {execution.status === "uncertain" && (
+        <p role="alert" className="mb-4 rounded-xl border bg-warning/10 p-4 text-sm">
+          Не удалось подтвердить ответ сервиса. Перед повтором проверьте, выполнилось ли действие у получателя.
+        </p>
+      )}
+      {execution.resumeAt && !final && (
         <p className="mb-4 rounded-xl border bg-muted p-3 text-sm">
           Продолжим в {formatDateTime(execution.resumeAt, timezone, true)}
         </p>
@@ -102,6 +110,38 @@ async function ExecutionContent({ params }: { params: Promise<{ id: string }> })
         </div>
       ) : null}
 
+      <section aria-label="Снимок схемы" className="mt-6 rounded-xl border bg-card p-4">
+        <h2 className="mb-3 text-sm font-medium">
+          Снимок схемы · {new Set(execution.attempts.map((a) => a.nodeId)).size} из {execution.nodes.length} блоков
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          {execution.nodes.map((n) => {
+            const step = execution.attempts.findLast((a) => a.nodeId === n.id);
+            const outgoing = execution.edges?.filter((e) => e.from === n.id);
+            return (
+              <div
+                key={n.id}
+                className={
+                  "min-w-32 max-w-full rounded-lg border p-3 text-xs " +
+                  (step ? "border-primary/30 bg-primary/5" : "border-dashed text-muted-foreground")
+                }
+              >
+                <p className="mb-1 font-medium break-all">
+                  {step ? step.seq + " · " : ""}
+                  {n.name ?? nodeLabel(n.type)}
+                </p>
+                {outgoing?.map((e) => (
+                  <p key={e.port} className={step?.port === e.port ? "text-primary" : "text-muted-foreground"}>
+                    {e.port === "true" ? "Да" : e.port === "false" ? "Нет" : ""} →{" "}
+                    {execution.nodes.find((next) => next.id === e.to)?.name ?? e.to}
+                  </p>
+                ))}
+                {!step && <p className="mt-1">{final ? "Пропущен" : "Не начат"}</p>}
+              </div>
+            );
+          })}
+        </div>
+      </section>
       <section aria-labelledby="steps-title" className="mt-8">
         <h2 id="steps-title" className="mb-3 text-sm font-medium text-muted-foreground">
           Шаги
@@ -116,7 +156,9 @@ async function ExecutionContent({ params }: { params: Promise<{ id: string }> })
           </ol>
         ) : (
           <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-            Запуск в очереди. Первый шаг начнётся через несколько секунд.
+            {final
+              ? "Запуск завершён до первого шага."
+              : "Запуск в очереди. Первый шаг начнётся через несколько секунд."}
           </p>
         )}
       </section>
@@ -126,7 +168,17 @@ async function ExecutionContent({ params }: { params: Promise<{ id: string }> })
           Входные данные запуска
         </h2>
         {execution.trigger !== null ? (
-          <JsonView value={execution.trigger} />
+          <>
+            <JsonView value={execution.trigger} />
+            {session.workspace.role !== "viewer" && (
+              <Link
+                className="mt-3 inline-block text-sm text-primary"
+                href={`/workflows/${execution.workflowId}?testFrom=${execution.id}`}
+              >
+                Проверить черновик с этим входом →
+              </Link>
+            )}
+          </>
         ) : (
           <p className="text-sm text-muted-foreground">
             Не сохранены: истёк срок хранения или в пространстве включён режим «Только метаданные».

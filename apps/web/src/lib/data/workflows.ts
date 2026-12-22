@@ -91,7 +91,25 @@ export async function listWorkflows(
 
 export async function listExecutions(
   workspaceId: string,
-  { workflowId, limit = 10 }: { workflowId?: string; limit?: number } = {},
+  {
+    workflowId,
+    status,
+    source,
+    from,
+    to,
+    before,
+    id,
+    limit = 10,
+  }: {
+    workflowId?: string | undefined;
+    status?: ExecutionStatus | undefined;
+    source?: ExecutionSource | undefined;
+    from?: string | undefined;
+    to?: string | undefined;
+    before?: string | undefined;
+    id?: string | undefined;
+    limit?: number;
+  } = {},
 ): Promise<ExecutionRow[]> {
   const supabase = await createClient();
   let query = supabase
@@ -105,6 +123,11 @@ export async function listExecutions(
     .limit(limit);
   if (workflowId) query = query.eq("workflow_id", workflowId);
 
+  if (status) query = query.eq("status", status);
+  if (source) query = query.eq("source", source);
+  if (from) query = query.gte("created_at", from);
+  if (to) query = query.lt("created_at", to);
+  if (before && id) query = query.or("created_at.lt." + before + ",and(created_at.eq." + before + ",id.lt." + id + ")");
   const { data, error } = await query;
   if (error) throw failure("запуски", error);
   return data.map((e) => ({
