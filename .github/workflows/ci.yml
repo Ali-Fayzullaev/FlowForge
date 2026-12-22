@@ -15,9 +15,6 @@ permissions:
   contents: read
 
 env:
-  # Публичные значения для сборки. Реальные ключи в CI не нужны.
-  NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55321
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_value
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
@@ -25,6 +22,10 @@ jobs:
     name: Формат, линтер, типы, тесты и сборка
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Заглушки только для сборки без Supabase: внешние переменные важнее .env.local.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:55321
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder_value
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
