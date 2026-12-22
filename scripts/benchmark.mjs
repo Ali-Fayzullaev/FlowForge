@@ -134,25 +134,31 @@ try {
   await save();
   await run();
   await wait(1500);
+  const hooksOnly = process.argv.includes("--hooks-only");
+  if (hooksOnly) await db.removeAllChannels();
   for (let round = 1; round <= 3; round++) {
     const saves = [],
       runs = [];
-    for (let i = 0; i < 30; i++) {
-      const start = performance.now();
-      await save();
-      saves.push(performance.now() - start);
+    if (!hooksOnly) {
+      for (let i = 0; i < 30; i++) {
+        const start = performance.now();
+        await save();
+        saves.push(performance.now() - start);
+      }
+      await wait(1000);
+      updates = [];
+      for (let i = 0; i < 100; i++) runs.push(await run());
+      await wait(2000);
     }
-    await wait(1000);
-    updates = [];
-    for (let i = 0; i < 100; i++) runs.push(await run());
-    await wait(2000);
-    const metrics = {
-      round,
-      saveP95: p95(saves),
-      runP95: p95(runs),
-      updates: updates.length,
-      deliveryP95: p95(updates),
-    };
+    const metrics = hooksOnly
+      ? { round, hooksOnly }
+      : {
+          round,
+          saveP95: p95(saves),
+          runP95: p95(runs),
+          updates: updates.length,
+          deliveryP95: p95(updates),
+        };
     console.log(metrics);
     // Warm the webhook route at the measured arrival rate, after the sequential run.
     await Promise.all(
