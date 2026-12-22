@@ -1,0 +1,680 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FlowForge Edge API",
+    "version": "0.1.0-dev",
+    "description": "Команды Supabase Edge Functions. Чтение журнала и схем доступно через Data API с RLS и RPC get_execution_details."
+  },
+  "servers": [{ "url": "http://127.0.0.1:55321/functions/v1" }],
+  "security": [{ "Bearer": [], "ApiKey": [] }],
+  "paths": {
+    "/api/workflows": {
+      "post": {
+        "summary": "Создать черновик",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "workspaceId": { "type": "string", "format": "uuid" },
+                  "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                  "graph": { "$ref": "#/components/schemas/Graph" }
+                },
+                "required": ["workspaceId", "name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  },
+                  "required": ["id", "revision"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/workflows/{id}": {
+      "patch": {
+        "summary": "Сохранить название или схему",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expectedRevision": { "type": "integer", "minimum": 1 },
+                  "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                  "graph": { "$ref": "#/components/schemas/Graph" }
+                },
+                "required": ["expectedRevision"],
+                "anyOf": [{ "required": ["name"] }, { "required": ["graph"] }]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": { "type": "integer", "minimum": 1 },
+                    "changed": { "type": "boolean" },
+                    "updatedAt": { "type": "string" }
+                  },
+                  "required": ["revision", "changed", "updatedAt"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/workflows/{id}/publish": {
+      "post": {
+        "summary": "Опубликовать ревизию",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "expectedRevision": { "type": "integer", "minimum": 1 } },
+                "required": ["expectedRevision"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "versionId": { "type": "string", "format": "uuid" },
+                    "number": { "type": "integer", "minimum": 1 },
+                    "duplicate": { "type": "boolean" },
+                    "active": { "type": "boolean" },
+                    "publicId": { "type": "string", "format": "uuid" },
+                    "secret": { "type": "string" }
+                  },
+                  "required": ["versionId", "number", "duplicate", "active"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/workflows/{id}/state": {
+      "post": {
+        "summary": "Сменить состояние",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "action": { "enum": ["activate", "deactivate", "archive", "restore"] } },
+                "required": ["action"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "isActive": { "type": "boolean" },
+                    "publicId": { "type": "string", "format": "uuid" },
+                    "secret": { "type": "string" }
+                  },
+                  "required": ["id", "isActive"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/workflows/{id}/run": {
+      "post": {
+        "summary": "Запустить опубликованную версию",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{8,128}$" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "properties": { "input": { "type": "object" } }, "required": ["input"] }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Успешное выполнение",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Accepted" } } }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/workflows/{id}/test": {
+      "post": {
+        "summary": "Проверить черновик или шаг",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{8,128}$" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "input": { "type": "object" },
+                  "expectedRevision": { "type": "integer", "minimum": 1 },
+                  "nodeId": { "type": "string" },
+                  "fixtures": { "type": "object" },
+                  "live": { "type": "boolean", "default": false }
+                },
+                "required": ["input", "expectedRevision"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Успешное выполнение",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Accepted" } } }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/workflows/{id}/webhook/rotate": {
+      "post": {
+        "summary": "Заменить секрет webhook",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "properties": { "confirm": { "const": true } }, "required": ["confirm"] }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "publicId": { "type": "string", "format": "uuid" }, "secret": { "type": "string" } },
+                  "required": ["publicId", "secret"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/executions/{id}/cancel": {
+      "post": {
+        "summary": "Отменить запуск",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "status": { "type": "string" }, "cancelRequested": { "type": "boolean" } },
+                  "required": ["status", "cancelRequested"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/executions/{id}/retry": {
+      "post": {
+        "summary": "Повторить с исходной схемой",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{8,128}$" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "properties": { "confirm": { "const": true } }, "required": ["confirm"] }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "executionId": { "type": "string", "format": "uuid" },
+                    "duplicate": { "type": "boolean" },
+                    "retryOf": { "type": "string", "format": "uuid" }
+                  },
+                  "required": ["executionId", "duplicate", "retryOf"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/schedules/preview": {
+      "post": {
+        "summary": "Получить ближайшие даты",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "time": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+                  "timezone": { "type": "string" },
+                  "weekdays": {
+                    "type": "array",
+                    "items": { "type": "integer", "minimum": 1, "maximum": 7 },
+                    "minItems": 1,
+                    "maxItems": 7
+                  }
+                },
+                "required": ["time", "timezone", "weekdays"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "dates": { "type": "array", "items": { "type": "string" } } },
+                  "required": ["dates"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/credentials": {
+      "post": {
+        "summary": "Создать подключение",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "workspaceId": { "type": "string", "format": "uuid" },
+                  "provider": { "enum": ["github", "telegram"] },
+                  "secret": { "type": "string", "writeOnly": true, "maxLength": 4096, "minLength": 1 },
+                  "name": { "type": "string", "minLength": 1, "maxLength": 80 }
+                },
+                "required": ["workspaceId", "provider", "secret", "name"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Успешное выполнение",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credential" } } }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/credentials/{id}": {
+      "patch": {
+        "summary": "Изменить подключение",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "workspaceId": { "type": "string", "format": "uuid" },
+                  "secret": { "type": "string", "writeOnly": true, "maxLength": 4096, "minLength": 1 },
+                  "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                  "enabled": { "type": "boolean" }
+                },
+                "required": ["workspaceId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешное выполнение",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credential" } } }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Удалить неиспользуемое подключение",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "workspaceId": { "type": "string", "format": "uuid" } },
+                "required": ["workspaceId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Успешное выполнение" },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/credentials/{id}/check": {
+      "post": {
+        "summary": "Проверить токен у провайдера",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "workspaceId": { "type": "string", "format": "uuid" } },
+                "required": ["workspaceId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешное выполнение",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Credential" } } }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/api/credentials/{id}/dependencies": {
+      "post": {
+        "summary": "Найти связанные процессы",
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "workspaceId": { "type": "string", "format": "uuid" } },
+                "required": ["workspaceId"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Успешное выполнение",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": { "workflows": { "type": "array", "items": { "type": "string" } } },
+                  "required": ["workflows"]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    },
+    "/hook/{id}": {
+      "post": {
+        "summary": "Принять событие",
+        "security": [{ "Webhook": [] }],
+        "parameters": [
+          { "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{8,128}$" }
+          }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object" } } } },
+        "responses": {
+          "202": {
+            "description": "Успешное выполнение",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Accepted" } } }
+          },
+          "default": {
+            "description": "Ошибка запроса, доступа или выполнения",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "Bearer": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" },
+      "ApiKey": { "type": "apiKey", "in": "header", "name": "apikey" },
+      "Webhook": { "type": "apiKey", "in": "header", "name": "X-FlowForge-Secret" }
+    },
+    "schemas": {
+      "Graph": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": { "const": 1 },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "type": { "type": "string" },
+                "version": { "type": "integer", "minimum": 1 },
+                "position": {
+                  "type": "object",
+                  "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+                  "required": ["x", "y"]
+                },
+                "config": { "type": "object" }
+              },
+              "required": ["id", "type", "version", "position", "config"]
+            },
+            "maxItems": 50
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "from": { "type": "string" },
+                "to": { "type": "string" },
+                "port": { "type": "string" }
+              },
+              "required": ["id", "from", "to", "port"]
+            }
+          }
+        },
+        "required": ["schemaVersion", "nodes", "edges"]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" },
+              "requestId": { "type": "string", "format": "uuid" },
+              "issues": { "type": "array", "items": { "type": "object" } }
+            },
+            "required": ["code", "message", "requestId"]
+          }
+        },
+        "required": ["error"]
+      },
+      "Accepted": {
+        "type": "object",
+        "properties": { "executionId": { "type": "string", "format": "uuid" }, "duplicate": { "type": "boolean" } },
+        "required": ["executionId", "duplicate"],
+        "example": { "executionId": "00000000-0000-4000-8000-000000000001", "duplicate": false }
+      },
+      "Credential": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "provider": { "type": "string" },
+          "enabled": { "type": "boolean" }
+        },
+        "required": ["id", "name", "provider", "enabled"]
+      }
+    }
+  }
+}

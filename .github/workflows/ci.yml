@@ -97,12 +97,11 @@ jobs:
       - name: Браузерные сценарии
         run: pnpm test:e2e
 
-      - name: Отчёт Playwright
-        if: failure()
+      - name: Статусы браузерных проверок без снимков сессий
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
-          path: |
-            playwright-report/
-            test-results/
+          path: playwright-report/checks.json
+          if-no-files-found: ignore
           retention-days: 7

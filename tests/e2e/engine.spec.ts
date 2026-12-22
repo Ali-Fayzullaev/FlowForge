@@ -1,3 +1,4 @@
+import { checkContract } from "./openapi";
 import { test, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { localAdmin, OWNER, prepareOnboardedOwner, signIn } from "./fixtures";
@@ -89,6 +90,7 @@ async function api() {
       body: JSON.stringify(body),
     });
     const json = await response.json();
+    checkContract("api/" + path, method, body, response.status, json);
     expect(response.ok, JSON.stringify(json.error)).toBe(true);
     return json;
   }
@@ -193,7 +195,9 @@ test("A08, A09, A22 · одновременная доставка, ротаци
       headers: { "Content-Type": "application/json", "Idempotency-Key": key, "X-FlowForge-Secret": secret },
       body: JSON.stringify({ id: "O-1", city }),
     });
-    return { status: r.status, body: await r.json() };
+    const result = await r.json();
+    checkContract("hook/" + hook.publicId, "POST", { id: "O-1", city }, r.status, result);
+    return { status: r.status, body: result };
   };
   const results = await Promise.all(Array.from({ length: 20 }, () => send(hook.secret)));
   expect(results.map((r) => r.status)).toEqual(Array(20).fill(202));
@@ -241,6 +245,7 @@ test("A10 · планировщик с закрытой вкладкой и тр
   const records = await runs();
   expect(records).toHaveLength(1);
   const execution = await details(records[0]!.id);
+  expect(Date.parse(execution.startedAt!) - Date.parse(dates[0])).toBeLessThan(90000);
   expect(Date.parse((execution.trigger as { scheduledAt: string }).scheduledAt)).toBe(Date.parse(dates[0]));
   const again = await context.newPage();
   await again.goto("/executions/" + execution.id);
@@ -385,12 +390,15 @@ test("A02 · чужие данные закрыты в Data API, RPC, Edge и Re
     const id = path.split("/")[1]!;
     const credential = await command("credentials", {
       workspaceId: process.env.E2E_WORKSPACE,
-      name: "A02",
+      name: "A02-" + crypto.randomUUID(),
       provider: "github",
       secret: crypto.randomUUID(),
     });
     const events: string[] = [];
     async function subscribe(client: typeof db, tag: string) {
+      const { data } = await client.auth.getSession();
+      if (!data.session) throw Error("Session missing");
+      await client.realtime.setAuth(data.session.access_token);
       await new Promise<void>((resolve, reject) => {
         client
           .channel("A02-" + tag)
@@ -437,7 +445,7 @@ test("A02 · чужие данные закрыты в Data API, RPC, Edge и Re
         });
         expect([403, 404]).toContain(res.status);
       }
-      await expect.poll(() => events).toContain("own");
+      await expect.poll(() => [...events], { timeout: 20000 }).toContain("own");
       expect(events).toEqual(["own"]);
     } finally {
       await Promise.all([db.removeAllChannels(), foreign.removeAllChannels()]);
@@ -446,4 +454,52 @@ test("A02 · чужие данные закрыты в Data API, RPC, Edge и Re
     await admin.from("workspaces").delete().eq("id", workspace).throwOnError();
     await admin.auth.admin.deleteUser(user.data.user.id);
   }
+});
+
+test("Клавиатура · вход, создание из примера, сохранение, тест и ошибка", async ({ page }) => {
+  await page.goto("/login");
+  const email = page.getByLabel("Email");
+  await email.pressSequentially(OWNER.email);
+  await email.press("Tab");
+  const pass = page.getByLabel("Пароль");
+  await expect(pass).toBeFocused();
+  await pass.pressSequentially(OWNER.password);
+  await pass.press("Enter");
+  await expect(page).toHaveURL(/dashboard$/);
+  const examples = page.getByRole("button", { name: "Примеры" });
+  await expect(examples).toBeEnabled();
+  async function tabTo(locator: ReturnType<Page["getByRole"]>) {
+    for (let i = 0; i < 60; i++) {
+      if (await locator.evaluate((el) => el === document.activeElement)) return;
+      await page.keyboard.press("Tab");
+    }
+    await expect(locator).toBeFocused();
+  }
+  await tabTo(examples);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  const name = page.getByRole("textbox", { name: "Название процесса" });
+  await expect(name).toBeVisible();
+  await tabTo(name);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("Проверка с клавиатуры");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("save-status")).toHaveText("Сохранено", { timeout: 15000 });
+  const start = page.getByRole("button", { name: "Тест", exact: true });
+  await tabTo(start);
+  await page.keyboard.press("Enter");
+  const input = page.getByLabel("Входной JSON");
+  await expect(input).toBeVisible();
+  await tabTo(input);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("{}");
+  await tabTo(page.getByRole("button", { name: "Запустить тест" }));
+  await page.keyboard.press("Enter");
+  const result = page.getByRole("region", { name: "Результат теста" });
+  await expect(result).toContainText("MISSING_FIELD", { timeout: 20000 });
+  await tabTo(result.getByRole("link"));
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/executions\//);
+  await expect(page.getByRole("alert").filter({ hasText: "Шаг" })).toBeVisible();
 });

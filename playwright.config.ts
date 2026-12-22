@@ -13,14 +13,15 @@ export default defineConfig({
   workers: 1,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
-  reporter: isCI ? [["github"], ["html", { open: "never" }]] : [["list"]],
+  reporter: isCI ? [["github"], ["./tests/e2e/ci-report.ts"]] : [["list"]],
   globalSetup: "./tests/e2e/global-setup.ts",
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
     locale: "ru-RU",
     timezoneId: "Asia/Almaty",
-    trace: "retain-on-failure",
-    screenshot: "only-on-failure",
+    // Traces contain session cookies and one-time webhook secrets. Keep them local.
+    trace: isCI ? "off" : "retain-on-failure",
+    screenshot: isCI ? "off" : "only-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {

@@ -19,13 +19,24 @@ Deno.serve(async (req) => {
     const body = jsonObjectSchema.safeParse(await readJson(req, MAX_PAYLOAD_BYTES));
     if (!body.success) throw new HttpError("VALIDATION_FAILED");
     const source = req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";
-    const { data, error } = await adminClient().rpc("hook_accept", {
+    const db = adminClient();
+    const params = {
       p_public_id: path![1]!,
       p_body: asJson(body.data),
       p_secret_hash: await hash(req.headers.get("x-flowforge-secret") ?? ""),
       p_source_hash: await hash(source),
       p_key: req.headers.get("idempotency-key")!.trim(),
-    });
+    };
+    // Retry only transactions PostgreSQL explicitly aborted. Keep the same
+    // event key, body and hashes. Never retry a rejection or ambiguous I/O.
+    const aborted = new Set(["57014", "40001", "40P01", "55P03"]);
+    let response = await db.rpc("hook_accept", params);
+    if (response.error && aborted.has(response.error.code)) {
+      await new Promise((resolve) => setTimeout(resolve, 100 + Math.floor(Math.random() * 200)));
+      response = await db.rpc("hook_accept", params);
+    }
+    const { data, error } = response;
+    if (error && aborted.has(error.code)) throw new HttpError("SERVICE_UNAVAILABLE");
     if (error) throw fromDbError(error);
     if (data && typeof data === "object" && "error" in data && isAppErrorCode(data.error))
       throw new HttpError(data.error);

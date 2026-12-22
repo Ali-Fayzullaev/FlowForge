@@ -3,6 +3,7 @@ node_modules
 .next
 coverage
 playwright-report
+backups
 test-results
 supabase/.temp
 supabase/.branches
