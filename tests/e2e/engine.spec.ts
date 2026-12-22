@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { OWNER, prepareOnboardedOwner, signIn } from "./fixtures";
+import { localAdmin, OWNER, prepareOnboardedOwner, signIn } from "./fixtures";
 import delayed from "../../examples/order-delay.json";
 import filter from "../../examples/order-filter.json";
 import { executionDetailsSchema } from "../../packages/contracts/src/execution";
@@ -193,6 +193,9 @@ test("A08, A09, A22 · одновременная доставка, ротаци
   await command(path + "state", { action: "activate" });
   for (let i = 0; i < 4; i++) await Promise.all(Array.from({ length: 10 }, () => send(rotated.secret)));
   expect((await send(rotated.secret, "Алматы", "event-002")).status).toBe(429);
+  await expect
+    .poll(async () => (await send(rotated.secret, "Алматы", "event-002")).status, { timeout: 75000, intervals: [5000] })
+    .toBe(202);
 });
 test("A10 · планировщик с закрытой вкладкой и три даты предпросмотра", async ({ page, context }) => {
   test.setTimeout(145000);
@@ -342,4 +345,89 @@ test("A16 · журнал, опрос без WebSocket и восстановле
   await expect(page.getByLabel("Снимок схемы")).toContainText("3 из 3");
   await page.getByText("Проверить черновик с этим входом").click();
   await expect(page.getByLabel("Входной JSON")).toHaveValue(/HISTORY-1/);
+});
+
+test("A02 · чужие данные закрыты в Data API, RPC, Edge и Realtime", async () => {
+  const { command, create, db, until } = await api();
+  const admin = localAdmin();
+  const workspace = crypto.randomUUID();
+  const account = { email: "reader-" + crypto.randomUUID() + "@flowforge.test", password: crypto.randomUUID() };
+  const user = await admin.auth.admin.createUser({ ...account, email_confirm: true });
+  if (!user.data.user) throw user.error;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+  const foreign = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  try {
+    await admin.from("workspaces").insert({ id: workspace, name: "B" }).throwOnError();
+    await admin
+      .from("workspace_members")
+      .insert({ workspace_id: workspace, user_id: user.data.user.id, role: "owner" })
+      .throwOnError();
+    const session = await foreign.auth.signInWithPassword(account);
+    if (session.error) throw session.error;
+    const path = await create(filter);
+    const id = path.split("/")[1]!;
+    const credential = await command("credentials", {
+      workspaceId: process.env.E2E_WORKSPACE,
+      name: "A02",
+      provider: "github",
+      secret: crypto.randomUUID(),
+    });
+    const events: string[] = [];
+    async function subscribe(client: typeof db, tag: string) {
+      await new Promise<void>((resolve, reject) => {
+        client
+          .channel("A02-" + tag)
+          .on(
+            "postgres_changes",
+            { event: "INSERT", schema: "public", table: "executions", filter: "workflow_id=eq." + id },
+            () => events.push(tag),
+          )
+          .subscribe((status) => {
+            if (status === "SUBSCRIBED") resolve();
+            if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error(status));
+          });
+      });
+    }
+    try {
+      await Promise.all([subscribe(db, "own"), subscribe(foreign, "other")]);
+      const { executionId } = await command(path + "test", { input: { city: "Астана" }, expectedRevision: 1 });
+      await until(executionId, "succeeded");
+      for (const [table, column, value] of [
+        ["workflows", "id", id],
+        ["credentials", "id", credential.id],
+        ["executions", "id", executionId],
+        ["step_attempts", "execution_id", executionId],
+      ] as const) {
+        expect((await foreign.from(table).select("*").eq(column, value).throwOnError()).data).toEqual([]);
+      }
+      expect((await foreign.rpc("get_execution_details", { p_execution_id: executionId })).error?.message).toBe(
+        "NOT_FOUND",
+      );
+      for (const [route, payload] of [
+        [path + "test", { expectedRevision: 1, input: {} }],
+        ["executions/" + executionId + "/cancel", {}],
+        ["credentials/" + credential.id + "/dependencies", { workspaceId: workspace }],
+      ]) {
+        const res = await fetch(url + "/functions/v1/api/" + route, {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + session.data.session.access_token,
+            apikey: key,
+            "Content-Type": "application/json",
+            "Idempotency-Key": crypto.randomUUID(),
+          },
+          body: JSON.stringify(payload),
+        });
+        expect([403, 404]).toContain(res.status);
+      }
+      await expect.poll(() => events).toContain("own");
+      expect(events).toEqual(["own"]);
+    } finally {
+      await Promise.all([db.removeAllChannels(), foreign.removeAllChannels()]);
+    }
+  } finally {
+    await admin.from("workspaces").delete().eq("id", workspace).throwOnError();
+    await admin.auth.admin.deleteUser(user.data.user.id);
+  }
 });

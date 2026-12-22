@@ -38,7 +38,9 @@ test("первый вход: настройка профиля, кабинет, 
   await page.getByRole("button", { name: "Продолжить" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Алия");
-  await expect(page.getByRole("region", { name: "Сводка пространства" })).toContainText("Процессы");
+  const summary = page.getByRole("region", { name: "Сводка пространства" });
+  await expect(summary).toContainText("Включено процессов");
+  await expect(summary).toContainText("Нет данных");
 
   // Настройки профиля сохраняются на сервере и переживают перезагрузку.
   await page.getByRole("link", { name: "Настройки" }).first().click();
