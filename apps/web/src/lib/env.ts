@@ -20,6 +20,11 @@ export type PublicEnv = z.infer<typeof publicEnvSchema>;
 
 let cached: PublicEnv | undefined;
 
+/** Установка на этом компьютере, а не с облачным Supabase. */
+export function isLocalInstall(): boolean {
+  return ["localhost", "127.0.0.1"].includes(new URL(getPublicEnv().NEXT_PUBLIC_SUPABASE_URL).hostname);
+}
+
 export function getPublicEnv(): PublicEnv {
   cached ??= publicEnvSchema.parse({
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,

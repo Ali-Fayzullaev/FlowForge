@@ -6,7 +6,7 @@
 
 > Версия 0.1.0. [Что вошло](./docs/release-v0.1.0.md) · [Отчёт приёмки](./docs/acceptance-v0.1.0.md) · [Ход разработки](./PROGRESS.md)
 
-**[Смотреть демонстрацию с русской озвучкой](./docs/demo-ru.mp4)** · [Субтитры](./docs/demo-ru.srt) · [Без звука](./docs/demo.mp4)
+**[Открыть сайт](https://flowforge-nine-murex.vercel.app)** (вход только для владельца) · **[Смотреть демонстрацию с русской озвучкой](./docs/demo-ru.mp4)** · [Субтитры](./docs/demo-ru.srt) · [Без звука](./docs/demo.mp4)
 
 За две минуты показаны обе ветки обработки заявок, повтор webhook и восстановление HTTP после двух ответов 503. Запись с локальной установки ускорена. Русский голос синтезирован локально с помощью [Piper](https://huggingface.co/rhasspy/piper-voices/blob/main/ru/ru_RU/denis/medium/MODEL_CARD).
 
