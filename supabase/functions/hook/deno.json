@@ -1,0 +1,10 @@
+{
+  "lock": false,
+  "imports": {
+    "zod": "npm:zod@4.6.7",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.121.0",
+    "@flowforge/contracts": "../../../packages/contracts/src/index.ts",
+    "@flowforge/node-catalog": "../../../packages/node-catalog/src/index.ts",
+    "@flowforge/engine": "../../../packages/engine/src/index.ts"
+  }
+}

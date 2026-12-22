@@ -127,6 +127,17 @@ export function validateGraph(raw: unknown, mode: ValidationMode = "publish"): V
       });
       continue;
     }
+    if (
+      mode === "publish" &&
+      (node.type === "telegram" || (node.type === "http" && node.config.service !== "receiver")) &&
+      !node.config.credentialId
+    )
+      issues.push({
+        code: "CONFIG_INVALID",
+        nodeId: node.id,
+        path: "config.credentialId",
+        message: "Выберите подключение для публикации.",
+      });
     const config = descriptor.configSchema.safeParse(node.config);
     if (!config.success) {
       for (const issue of config.error.issues) {
@@ -229,6 +240,12 @@ export function validateGraph(raw: unknown, mode: ValidationMode = "publish"): V
       node.type === "transform" && node.config.fields && typeof node.config.fields === "object"
         ? Object.entries(node.config.fields).map(([key, value]) => ["fields." + key, value] as const)
         : descriptor.templateFields.map((key) => [key, node.config[key]] as const);
+    if (node.type === "http")
+      for (const key of ["params", "body"]) {
+        const obj = node.config[key];
+        if (obj && typeof obj === "object")
+          for (const [name, v] of Object.entries(obj)) entries.push([key + "." + name, v] as const);
+      }
     for (const [field, value] of entries) {
       if (typeof value !== "string") continue;
       for (const expr of listExpressions(value)) {

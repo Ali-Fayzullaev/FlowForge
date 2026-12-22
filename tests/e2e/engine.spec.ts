@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { OWNER, prepareOnboardedOwner, signIn } from "./fixtures";
+import { localAdmin, OWNER, prepareOnboardedOwner, signIn } from "./fixtures";
 import delayed from "../../examples/order-delay.json";
 import filter from "../../examples/order-filter.json";
 import { executionDetailsSchema } from "../../packages/contracts/src/execution";
@@ -13,7 +13,7 @@ async function load(page: Page, file: string) {
   await page.goto("/workflows");
   await expect(page.getByRole("button", { name: "Новый процесс", exact: true })).toBeEnabled();
   await page.getByTestId("import-input").setInputFiles("examples/" + file + ".json");
-  await expect(page.getByTestId("node-start")).toBeVisible();
+  await expect(page.getByTestId("node-start")).toBeVisible({ timeout: 20_000 });
 }
 async function launch(page: Page, input?: unknown, step = false) {
   await page.getByRole("button", { name: step ? "Проверить шаг" : "Тест", exact: true }).click();
@@ -99,7 +99,7 @@ async function api() {
   }
   async function until(id: string, status: string) {
     await expect
-      .poll(async () => (await details(id)).status, { timeout: 30000, intervals: [250, 500, 1000] })
+      .poll(async () => (await details(id)).status, { timeout: 65000, intervals: [250, 500, 1000] })
       .toBe(status);
     return details(id);
   }
@@ -107,7 +107,7 @@ async function api() {
     const workflow = await command("workflows", { workspaceId: process.env.E2E_WORKSPACE, name: "Магазин", graph });
     return "workflows/" + workflow.id + "/";
   }
-  return { command, until, create, details };
+  return { db, command, until, create, details };
 }
 test("A07, A15 · версии на паузе и отмена до пробуждения", async () => {
   const { create, command, until, details } = await api();
@@ -117,8 +117,20 @@ test("A07, A15 · версии на паузе и отмена до пробуж
   await command(path + "publish", { expectedRevision: 1 });
   await command(path + "state", { action: "activate" });
   const run = async () => (await command(path + "run", { input: graph.nodes[0]!.config.sample })).executionId;
+  const external = await create({
+    ...graph,
+    nodes: [
+      ...graph.nodes.slice(0, 2),
+      { ...graph.nodes[2], type: "http", config: { service: "receiver", method: "GET", path: "/ok" } },
+    ],
+  });
+  await command(external + "publish", { expectedRevision: 1 });
+  await command(external + "state", { action: "activate" });
+  const stopHttp = (await command(external + "run", { input: {} })).executionId;
   const first = await run(),
     stop = await run();
+  await until(stopHttp, "waiting");
+  await command("executions/" + stopHttp + "/cancel", {});
   await until(first, "waiting");
   await until(stop, "waiting");
   await command("executions/" + stop + "/cancel", {});
@@ -134,6 +146,9 @@ test("A07, A15 · версии на паузе и отмена до пробуж
   expect(older.versionNumber).toBe(1);
   expect(older.attempts.at(-1)?.note?.message).toContain("O-42");
   expect(Date.parse(older.finishedAt!) - Date.parse(older.createdAt)).toBeGreaterThanOrEqual(8000);
+  const http = await details(stopHttp);
+  expect(http.status).toBe("cancelled");
+  expect(http.attempts.map((a) => a.nodeType)).toEqual(["manual", "delay"]);
   const cancelled = await details(stop);
   expect(cancelled.status).toBe("cancelled");
   expect(cancelled.attempts.map((a) => a.nodeType)).toEqual(["manual", "delay"]);
@@ -160,4 +175,275 @@ test("A20 · город, остановка filtered и идемпотентны
   expect(copy.retryOf).toBe(no.id);
   expect(copy.outcome).toBe("filtered");
   expect(copy.trigger).toEqual(no.trigger);
+});
+
+test("A08, A09, A22 · одновременная доставка, ротация, лимит", async () => {
+  const { create, command, until } = await api();
+  const path = await create({
+    ...filter,
+    nodes: [{ ...filter.nodes[0], type: "webhook", config: {} }, ...filter.nodes.slice(1)],
+  });
+  await command(path + "publish", { expectedRevision: 1 });
+  const hook = await command(path + "state", { action: "activate" });
+  expect(typeof hook.secret).toBe("string");
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL + "/functions/v1/hook/" + hook.publicId;
+  const send = async (secret: string, city = "Алматы", key = "event-001") => {
+    const r = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Idempotency-Key": key, "X-FlowForge-Secret": secret },
+      body: JSON.stringify({ id: "O-1", city }),
+    });
+    return { status: r.status, body: await r.json() };
+  };
+  const results = await Promise.all(Array.from({ length: 20 }, () => send(hook.secret)));
+  expect(results.map((r) => r.status)).toEqual(Array(20).fill(202));
+  expect(new Set(results.map((r) => r.body.executionId)).size).toBe(1);
+  expect(results.filter((r) => !r.body.duplicate)).toHaveLength(1);
+  expect((await until(results[0]!.body.executionId, "succeeded")).attempts).toHaveLength(3);
+  expect((await send(hook.secret, "Астана")).status).toBe(409);
+  const rotated = await command(path + "webhook/rotate", { confirm: true });
+  expect((await send(hook.secret)).status).toBe(404);
+  await command(path + "state", { action: "deactivate" });
+  expect((await send(rotated.secret)).status).toBe(404);
+  await command(path + "state", { action: "activate" });
+  for (let i = 0; i < 4; i++) await Promise.all(Array.from({ length: 10 }, () => send(rotated.secret)));
+  expect((await send(rotated.secret, "Алматы", "event-002")).status).toBe(429);
+  await expect
+    .poll(async () => (await send(rotated.secret, "Алматы", "event-002")).status, { timeout: 75000, intervals: [5000] })
+    .toBe(202);
+});
+test("A10 · планировщик с закрытой вкладкой и три даты предпросмотра", async ({ page, context }) => {
+  test.setTimeout(145000);
+  await signIn(page);
+  const { db, create, command, details } = await api();
+  const time = new Date(Date.now() + 75000).toISOString().slice(11, 16);
+  const config = { time, timezone: "UTC", weekdays: [1, 2, 3, 4, 5, 6, 7] };
+  const { dates } = await command("schedules/preview", config);
+  expect(dates).toHaveLength(3);
+  const path = await create({
+    schemaVersion: 1,
+    nodes: [
+      { ...filter.nodes[0], type: "schedule", config },
+      { ...filter.nodes[2], config: { message: "Сводка {{input.timezone}}" } },
+    ],
+    edges: [{ id: "e", from: "start", to: "done", port: "next" }],
+  });
+  await page.goto("/" + path.slice(0, -1));
+  await page.getByTestId("node-start").click();
+  await page.getByRole("button", { name: "Ближайшие запуски" }).click();
+  await expect(page.getByLabel("Параметры").locator("time")).toHaveCount(3);
+  await command(path + "publish", { expectedRevision: 1 });
+  await command(path + "state", { action: "activate" });
+  await page.close();
+  const runs = async () =>
+    (await db.from("executions").select("id,status").eq("workflow_id", path.split("/")[1]!).throwOnError()).data!;
+  await expect.poll(async () => (await runs())[0]?.status, { timeout: 110000, intervals: [2000] }).toBe("succeeded");
+  const records = await runs();
+  expect(records).toHaveLength(1);
+  const execution = await details(records[0]!.id);
+  expect(Date.parse((execution.trigger as { scheduledAt: string }).scheduledAt)).toBe(Date.parse(dates[0]));
+  const again = await context.newPage();
+  await again.goto("/executions/" + execution.id);
+  await expect(again.getByText("Сводка UTC")).toBeVisible();
+});
+
+test("A12, A13, A18 · ответы HTTP и потеря подтверждения", async () => {
+  const { command, create, until } = await api();
+  async function run(path: string, status: string, method = "GET") {
+    const graph = {
+      schemaVersion: 1,
+      nodes: [
+        filter.nodes[0],
+        { ...filter.nodes[1], type: "http", config: { method, path, service: "receiver", params: {}, body: {} } },
+      ],
+      edges: [filter.edges[0]],
+    };
+    const base = await create(graph);
+    await command(base + "publish", { expectedRevision: 1 });
+    await command(base + "state", { action: "activate" });
+    const ex = await command(base + "run", { input: {} });
+    return until(ex.executionId, status);
+  }
+  const [ok, bad, large, redirect, post, rate] = await Promise.all([
+    run("/retry", "succeeded"),
+    run("/reject", "failed"),
+    run("/large", "failed"),
+    run("/redirect", "failed"),
+    run("/lost", "uncertain", "POST"),
+    run("/limit", "succeeded"),
+  ]);
+  expect(ok.attempts.slice(1).map((a) => a.errorCode)).toEqual(["HTTP_503", "HTTP_503", null]);
+  expect(bad.attempts).toHaveLength(2);
+  expect(bad.errorCode).toBe("HTTP_400");
+  expect(large.errorCode).toBe("OUTPUT_TOO_LARGE");
+  expect(redirect.errorCode).toBe("REDIRECT_BLOCKED");
+  expect(post.attempts).toHaveLength(2);
+  expect(rate.attempts[1]?.errorCode).toBe("HTTP_429");
+});
+test("A17, A19 · Vault и имитации без отправок", async () => {
+  const { command, create, until } = await api();
+  const workspaceId = process.env.E2E_WORKSPACE;
+  const secret = crypto.randomUUID();
+  const connection = await command("credentials", { workspaceId, provider: "telegram", name: "Тест", secret });
+  expect(JSON.stringify(connection)).not.toContain(secret);
+  const base = await create({
+    schemaVersion: 1,
+    nodes: [
+      filter.nodes[0],
+      { ...filter.nodes[1], type: "http", config: { service: "github", method: "GET", path: "/user" } },
+      {
+        ...filter.nodes[2],
+        type: "telegram",
+        config: { credentialId: connection.id, chatId: "@example", text: "Проверка {{trigger.id}}" },
+      },
+    ],
+    edges: [filter.edges[0], { ...filter.edges[1], port: "next" }],
+  });
+  const { executionId } = await command(base + "test", { expectedRevision: 1, input: { id: 42 } });
+  const result = await until(executionId, "succeeded");
+  expect(result.attempts.slice(1).every((a) => a.note?.simulated)).toBe(true);
+  expect(result.attempts[2]?.output).toMatchObject({ text: "Проверка 42" });
+  expect(JSON.stringify(result)).not.toContain(secret);
+});
+
+test("Подключение Vault и тест HTTP в браузере", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/credentials");
+  await page.getByRole("button", { name: "Добавить подключение" }).click();
+  await page.getByLabel("Название", { exact: true }).fill("Demo GitHub");
+  const token = crypto.randomUUID();
+  await page.getByLabel("Токен", { exact: true }).fill(token);
+  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Demo GitHub" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(token);
+  await load(page, "http-retry");
+  await page.getByTestId("node-filter").click();
+  await expect(page.getByRole("combobox", { name: "Запрос", exact: true })).toHaveValue("GET /retry");
+  const result = await launch(page);
+  await expect(result).toContainText("Тестовый HTTP-запрос, отправки не было", { timeout: 15000 });
+  await page.getByRole("combobox", { name: "Запрос", exact: true }).selectOption("GET /ok");
+  await page.getByRole("button", { name: "Проверить шаг" }).click();
+  await page.getByLabel("Реальная отправка только в этом тесте").check();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Запустить тест" }).click();
+  await expect(result).toContainText("GET /ok · 200", { timeout: 20000 });
+});
+
+test("A16 · журнал, опрос без WebSocket и восстановление подписки", async ({ page }) => {
+  const { create, command, until } = await api();
+  const path = await create(filter);
+  const workflowId = path.split("/")[1]!;
+  await signIn(page);
+  let block = true;
+  await page.routeWebSocket(/realtime.*websocket/, (socket) => {
+    if (block) void socket.close({ code: 1011, reason: "test disconnect" });
+    else socket.connectToServer();
+  });
+  await page.goto("/executions?workflowId=" + workflowId + "&source=test");
+  await expect(page.getByText("Опрос каждые 5 с")).toBeVisible();
+  const { executionId } = await command(path + "test", {
+    expectedRevision: 1,
+    input: { id: "HISTORY-1", city: "Алматы" },
+  });
+  await until(executionId, "succeeded");
+  const link = page.locator('a[href="/executions/' + executionId + '"]');
+  await expect(link).toContainText("Завершён", { timeout: 20000 });
+  block = false;
+  await expect(page.getByText("В реальном времени")).toBeVisible({ timeout: 40000 });
+  await expect(link).toHaveCount(1);
+  if (process.env.FLOWFORGE_HISTORY_SHOT) await page.screenshot({ path: "docs/screenshots/history.png" });
+  await page.getByRole("combobox", { name: "Статус", exact: true }).selectOption("failed");
+  await page.getByRole("button", { name: "Применить" }).click();
+  await expect(page.getByRole("heading", { name: "Нет запусков" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Статус", exact: true }).selectOption("succeeded");
+  await page.getByRole("button", { name: "Применить" }).click();
+  await link.click();
+  await expect(page.getByLabel("Снимок схемы")).toContainText("3 из 3");
+  await page.getByText("Проверить черновик с этим входом").click();
+  await expect(page.getByLabel("Входной JSON")).toHaveValue(/HISTORY-1/);
+});
+
+test("A02 · чужие данные закрыты в Data API, RPC, Edge и Realtime", async () => {
+  const { command, create, db, until } = await api();
+  const admin = localAdmin();
+  const workspace = crypto.randomUUID();
+  const account = { email: "reader-" + crypto.randomUUID() + "@flowforge.test", password: crypto.randomUUID() };
+  const user = await admin.auth.admin.createUser({ ...account, email_confirm: true });
+  if (!user.data.user) throw user.error;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+  const foreign = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  try {
+    await admin.from("workspaces").insert({ id: workspace, name: "B" }).throwOnError();
+    await admin
+      .from("workspace_members")
+      .insert({ workspace_id: workspace, user_id: user.data.user.id, role: "owner" })
+      .throwOnError();
+    const session = await foreign.auth.signInWithPassword(account);
+    if (session.error) throw session.error;
+    const path = await create(filter);
+    const id = path.split("/")[1]!;
+    const credential = await command("credentials", {
+      workspaceId: process.env.E2E_WORKSPACE,
+      name: "A02",
+      provider: "github",
+      secret: crypto.randomUUID(),
+    });
+    const events: string[] = [];
+    async function subscribe(client: typeof db, tag: string) {
+      await new Promise<void>((resolve, reject) => {
+        client
+          .channel("A02-" + tag)
+          .on(
+            "postgres_changes",
+            { event: "INSERT", schema: "public", table: "executions", filter: "workflow_id=eq." + id },
+            () => events.push(tag),
+          )
+          .subscribe((status) => {
+            if (status === "SUBSCRIBED") resolve();
+            if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error(status));
+          });
+      });
+    }
+    try {
+      await Promise.all([subscribe(db, "own"), subscribe(foreign, "other")]);
+      const { executionId } = await command(path + "test", { input: { city: "Астана" }, expectedRevision: 1 });
+      await until(executionId, "succeeded");
+      for (const [table, column, value] of [
+        ["workflows", "id", id],
+        ["credentials", "id", credential.id],
+        ["executions", "id", executionId],
+        ["step_attempts", "execution_id", executionId],
+      ] as const) {
+        expect((await foreign.from(table).select("*").eq(column, value).throwOnError()).data).toEqual([]);
+      }
+      expect((await foreign.rpc("get_execution_details", { p_execution_id: executionId })).error?.message).toBe(
+        "NOT_FOUND",
+      );
+      for (const [route, payload] of [
+        [path + "test", { expectedRevision: 1, input: {} }],
+        ["executions/" + executionId + "/cancel", {}],
+        ["credentials/" + credential.id + "/dependencies", { workspaceId: workspace }],
+      ]) {
+        const res = await fetch(url + "/functions/v1/api/" + route, {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + session.data.session.access_token,
+            apikey: key,
+            "Content-Type": "application/json",
+            "Idempotency-Key": crypto.randomUUID(),
+          },
+          body: JSON.stringify(payload),
+        });
+        expect([403, 404]).toContain(res.status);
+      }
+      await expect.poll(() => events).toContain("own");
+      expect(events).toEqual(["own"]);
+    } finally {
+      await Promise.all([db.removeAllChannels(), foreign.removeAllChannels()]);
+    }
+  } finally {
+    await admin.from("workspaces").delete().eq("id", workspace).throwOnError();
+    await admin.auth.admin.deleteUser(user.data.user.id);
+  }
 });

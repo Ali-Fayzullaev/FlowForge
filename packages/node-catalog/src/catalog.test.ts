@@ -20,7 +20,7 @@ describe("каталог блоков", () => {
   it("находит описание по типу и версии", () => {
     expect(getNodeDescriptor("log", 1)?.label).toBe("Журнал");
     expect(getNodeDescriptor("log", 2)).toBeUndefined();
-    expect(getNodeDescriptor("telegram")).toBeUndefined();
+    expect(getNodeDescriptor("telegram", 2)).toBeUndefined();
   });
 
   it("ограничивает сообщение журнала 1000 символами", () => {

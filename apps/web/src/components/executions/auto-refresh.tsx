@@ -1,32 +1,90 @@
 "use client";
-
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { RadioIcon, WifiOffIcon } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 
-/**
- * Перечитывает серверные данные, пока запуск не завершён. Во вкладке в фоне
- * опрос останавливается. Подписка Realtime заменит опрос на этапе 7.
- */
-export function AutoRefresh({ active, intervalMs = 1000 }: { active: boolean; intervalMs?: number }) {
+export function AutoRefresh({
+  active = true,
+  workspace,
+  execution,
+}: {
+  active?: boolean;
+  workspace: string;
+  execution?: string;
+}) {
   const router = useRouter();
-
+  const [online, setOnline] = useState(false);
   useEffect(() => {
     if (!active) return;
+    const client = createClient();
+    let stopped = false,
+      connected = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = () => {
-      if (document.visibilityState === "visible") router.refresh();
-      timer = setTimeout(tick, intervalMs);
+    const update = () => {
+      if (stopped || timer || document.visibilityState !== "visible" || !navigator.onLine) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        router.refresh();
+      }, 350);
     };
-    timer = setTimeout(tick, intervalMs);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") router.refresh();
+    const fallback = () => {
+      connected = false;
+      setOnline(false);
     };
-    document.addEventListener("visibilitychange", onVisible);
+    const channel = client.channel("runs-" + crypto.randomUUID()).on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "executions",
+        filter: execution ? "id=eq." + execution : "workspace_id=eq." + workspace,
+      },
+      update,
+    );
+    if (execution)
+      channel.on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "step_attempts", filter: "execution_id=eq." + execution },
+        update,
+      );
+    channel.subscribe((status) => {
+      if (stopped) return;
+      connected = status === "SUBSCRIBED";
+      setOnline(connected);
+      update();
+    });
+    // Check again on reconnect and periodically to pick up expiry and queue age.
+    let ticks = 0;
+    const interval = setInterval(() => {
+      if (!connected || ++ticks % 6 === 0) update();
+    }, 5000);
+    document.addEventListener("visibilitychange", update);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", fallback);
     return () => {
+      stopped = true;
       clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", update);
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", fallback);
+      void client.removeChannel(channel);
     };
-  }, [active, intervalMs, router]);
-
-  return null;
+  }, [active, workspace, execution, router]);
+  if (!active) return null;
+  return (
+    <span role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      {online ? (
+        <>
+          <RadioIcon className="size-4 text-success" />В реальном времени
+        </>
+      ) : (
+        <>
+          <WifiOffIcon className="size-4 text-warning" />
+          Опрос каждые 5 с
+        </>
+      )}
+    </span>
+  );
 }

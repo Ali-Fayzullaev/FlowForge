@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "name": "Начало смены по будням",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "schedule",
+      "version": 1,
+      "position": {
+        "x": 0,
+        "y": 160
+      },
+      "config": {
+        "time": "09:00",
+        "timezone": "Asia/Almaty",
+        "weekdays": [1, 2, 3, 4, 5]
+      }
+    },
+    {
+      "id": "done",
+      "type": "log",
+      "version": 1,
+      "position": {
+        "x": 320,
+        "y": 160
+      },
+      "config": {
+        "message": "Начало смены · {{input.scheduledAt}} · {{input.timezone}}"
+      },
+      "name": "Начало смены"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "start",
+      "port": "next",
+      "to": "done"
+    }
+  ]
+}

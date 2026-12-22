@@ -30,7 +30,7 @@ export class ApiError extends Error {
 export async function callApi<T>(
   path: `/${string}`,
   body: unknown,
-  options: { idempotencyKey?: string; method?: "POST" | "PATCH" } = {},
+  options: { idempotencyKey?: string; method?: "POST" | "PATCH" | "DELETE" } = {},
 ): Promise<T> {
   const supabase = await createClient();
   const { data } = await supabase.auth.getSession();

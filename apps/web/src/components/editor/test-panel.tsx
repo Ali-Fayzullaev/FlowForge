@@ -121,10 +121,36 @@ export function TestButton({ nodeId }: { nodeId?: string }) {
   const [fixtures, setFixtures] = useState("");
   const [key, setKey] = useState("");
   const [error, setError] = useState("");
+  const [live, setLive] = useState(false);
+  const nodes = useEditor((s) => s.nodes);
+  const external = nodes.filter((n) => (!nodeId || nodeId === n.id) && ["http", "telegram"].includes(n.data.type));
+  useEffect(() => {
+    if (nodeId) return;
+    const source = new URLSearchParams(window.location.search).get("testFrom");
+    if (!source) return;
+    let current = true;
+    void createClient()
+      .rpc("get_execution_details", { p_execution_id: source })
+      .then(({ data }) => {
+        if (!current) return;
+        const run = executionDetailsSchema.safeParse(data).data;
+        if (!run || run.workflowId !== store.getState().workflowId || run.trigger == null) {
+          setError("Данные запуска уже недоступны.");
+        } else setText(pretty(run.trigger));
+        setKey(crypto.randomUUID());
+        setLive(false);
+        setOpen(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [nodeId, store]);
   function show() {
+    setLive(false);
     const { nodes, edges } = store.getState();
     const node = nodes.find((n) => n.id === nodeId);
-    const sample = nodes.find((n) => n.data.type === "manual")?.data.config.sample;
+    const trigger = nodes.find((n) => ["manual", "schedule", "webhook"].includes(n.data.type));
+    const sample = trigger?.data.config.sample ?? (trigger ? getNodeDescriptor(trigger.data.type)?.sampleInput : {});
     const previous = edges.find((e) => e.target === nodeId)?.source;
     const outputs = Object.fromEntries(
       (result?.attempts ?? []).filter((a) => a.output != null).map((a) => [a.nodeId, a.output]),
@@ -147,6 +173,7 @@ export function TestButton({ nodeId }: { nodeId?: string }) {
       examples = parseRunInput(fixtures);
     if (!input.ok) return setError(input.message);
     if (!examples.ok) return setError(examples.message);
+    if (live && !window.confirm("Выполнить реальную отправку по указанным адресам? Действие нельзя отменить.")) return;
     begin(async () => {
       try {
         if (!(await flush())) return setError("Сначала сохраните изменения.");
@@ -158,6 +185,7 @@ export function TestButton({ nodeId }: { nodeId?: string }) {
           nodeId,
           nodeId ? examples.value : {},
           key,
+          live,
         );
         if (!response.ok) return setError(response.message);
         setOpen(false);
@@ -219,6 +247,35 @@ export function TestButton({ nodeId }: { nodeId?: string }) {
                 }}
               />
             </label>
+          )}
+          {external.length > 0 && (
+            <div className="grid gap-2 rounded-xl border p-3 text-xs">
+              {external.map(({ id, data: { type, config } }) => (
+                <div key={id} className="break-all">
+                  <b>
+                    {type === "telegram"
+                      ? "Telegram · " + config.chatId
+                      : config.method + " " + config.service + config.path}
+                  </b>
+                  <p>
+                    {type === "telegram"
+                      ? String(config.text)
+                      : JSON.stringify({ params: config.params, body: config.body })}
+                  </p>
+                </div>
+              ))}
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={live}
+                  onChange={(e) => {
+                    setLive(e.target.checked);
+                    setKey(crypto.randomUUID());
+                  }}
+                />
+                Реальная отправка только в этом тесте
+              </label>
+            </div>
           )}
           {error && (
             <p role="alert" className="text-sm text-danger">

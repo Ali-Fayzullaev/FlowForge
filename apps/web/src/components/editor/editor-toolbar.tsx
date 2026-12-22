@@ -29,6 +29,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { LogoMark } from "@/components/brand/logo";
+import { HookDialog } from "./events";
+import { rotateHook, type HookInfo } from "@/lib/actions/editor";
 import { TestButton } from "./test-panel";
 import { Switch } from "@/components/ui/switch";
 import { RunForm } from "@/components/workflows/run-form";
@@ -66,6 +68,7 @@ export function EditorToolbar({ workflow, flush, issuesOpen, onToggleIssues, onS
   const [publishedAt, setPublishedAt] = useState<number | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [busy, startTransition] = useTransition();
+  const [hook, setHook] = useState<HookInfo | null>(null);
   const [runOpen, setRunOpen] = useState(false);
 
   const published = workflow.versionNumber !== null;
@@ -94,6 +97,7 @@ export function EditorToolbar({ workflow, flush, issuesOpen, onToggleIssues, onS
         toast.error(result.message);
         return;
       }
+      if (result.data.secret) setHook(result.data);
       setPublishedAt(atVersion);
       toast.success(
         result.data.duplicate ? "Эта версия уже опубликована" : `Опубликована версия ${result.data.number}`,
@@ -107,6 +111,7 @@ export function EditorToolbar({ workflow, flush, issuesOpen, onToggleIssues, onS
   function setActive(active: boolean) {
     startTransition(async () => {
       const result = await changeWorkflowState(workflow.id, active ? "activate" : "deactivate");
+      if (result.ok && result.data.secret) setHook(result.data);
       if (result.ok) toast.success(active ? "Процесс включён" : "Процесс выключен");
       else toast.error(result.message);
     });
@@ -252,6 +257,20 @@ export function EditorToolbar({ workflow, flush, issuesOpen, onToggleIssues, onS
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {workflow.triggerType === "webhook" && workflow.isActive && (
+              <DropdownMenuItem
+                onSelect={() => {
+                  if (window.confirm("Заменить секрет? Старый перестанет работать сразу."))
+                    startTransition(async () => {
+                      const res = await rotateHook(workflow.id);
+                      if (res.ok) setHook(res.data);
+                      else toast.error(res.message);
+                    });
+                }}
+              >
+                Перевыпустить секрет Webhook
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={exportJson}>
               <DownloadIcon aria-hidden="true" />
               Экспорт в JSON
@@ -268,6 +287,7 @@ export function EditorToolbar({ workflow, flush, issuesOpen, onToggleIssues, onS
         </DropdownMenu>
       </div>
 
+      <HookDialog hook={hook} close={() => setHook(null)} />
       <Dialog open={runOpen} onOpenChange={setRunOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>

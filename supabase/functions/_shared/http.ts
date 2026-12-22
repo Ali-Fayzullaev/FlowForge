@@ -60,11 +60,24 @@ export function fromDbError(error: PostgrestLikeError): HttpError {
 const MAX_BODY_BYTES = 640 * 1024;
 
 /** Читает JSON-тело с ограничением размера. */
-export async function readJson(req: Request): Promise<unknown> {
+export async function readJson(req: Request, limit = MAX_BODY_BYTES): Promise<unknown> {
   const declared = Number(req.headers.get("content-length") ?? "0");
-  if (declared > MAX_BODY_BYTES) throw new HttpError("PAYLOAD_TOO_LARGE");
-  const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) throw new HttpError("PAYLOAD_TOO_LARGE");
+  if (declared > limit) throw new HttpError("PAYLOAD_TOO_LARGE");
+  const reader = req.body?.getReader();
+  const decoder = new TextDecoder();
+  let text = "",
+    size = 0;
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      throw new HttpError("PAYLOAD_TOO_LARGE");
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  text += decoder.decode();
   if (text.trim() === "") return {};
   try {
     return JSON.parse(text);

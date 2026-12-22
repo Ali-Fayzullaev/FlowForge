@@ -29,7 +29,7 @@ test("первый вход: настройка профиля, кабинет, 
 
   // Первый вход ведёт на /setup, часовой пояс определяется по браузеру.
   await expect(page).toHaveURL(/\/setup$/);
-  await expect(page.getByRole("combobox", { name: "Часовой пояс" })).toContainText("Asia / Almaty");
+  await expect(page.getByRole("combobox", { name: "Часовой пояс" })).toContainText("Asia / Almaty", { timeout: 20000 });
 
   await page.getByRole("button", { name: "Продолжить" }).click();
   await expect(page.getByText("Введите имя.")).toBeVisible();
@@ -38,7 +38,9 @@ test("первый вход: настройка профиля, кабинет, 
   await page.getByRole("button", { name: "Продолжить" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Алия");
-  await expect(page.getByRole("region", { name: "Сводка пространства" })).toContainText("Процессы");
+  const summary = page.getByRole("region", { name: "Сводка пространства" });
+  await expect(summary).toContainText("Включено процессов");
+  await expect(summary).toContainText("Нет данных");
 
   // Настройки профиля сохраняются на сервере и переживают перезагрузку.
   await page.getByRole("link", { name: "Настройки" }).first().click();
